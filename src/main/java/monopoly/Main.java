@@ -1,11 +1,17 @@
+package monopoly;
+
+import monopoly.ui.ConsoleUi;
+
 /**
- * Hello world!
- *
+ * Точка входа консольного приложения.
  */
-public class App 
-{
-    public static void main( String[] args )
-    {
-        System.out.println( "Hello World!" );
+public class Main {
+    /**
+     * Запускает консольный интерфейс.
+     *
+     * @param args аргументы командной строки, пока не используются
+     */
+    public static void main(String[] args) {
+        new ConsoleUi().run(System.out);
     }
 }
