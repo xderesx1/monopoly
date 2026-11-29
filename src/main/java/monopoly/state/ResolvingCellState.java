@@ -1,0 +1,28 @@
+package monopoly.state;
+
+import monopoly.engine.LandingAction;
+import monopoly.event.GameEvent;
+import monopoly.model.Cell;
+
+/** Синхронно обрабатывает клетку. Команды игрока во время обработки запрещены. */
+public final class ResolvingCellState implements TurnState {
+    @Override
+    public TurnPhase getPhase() {
+        return TurnPhase.RESOLVING_CELL;
+    }
+
+    @Override
+    public void resolveCell(TurnContext context) {
+        Cell cell = context.getCell();
+        LandingAction action = LandingAction.forType(cell.getType());
+        action.apply(context, cell);
+        context.addEvent(new GameEvent.CellResolved(context.getPlayer().getId(), cell.getIndex(), cell.getType()));
+        if (context.getPlayer().getBalance() < 0 || action.requiresDecision()) {
+            context.transitionTo(new AwaitingDecisionState());
+        } else if (context.hasExtraRoll()) {
+            context.transitionTo(new AwaitingRollState());
+        } else {
+            context.transitionTo(new TurnEndState());
+        }
+    }
+}

@@ -1,10 +1,11 @@
 package monopoly.model;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** Начальные данные партии. Порядок игроков совпадает с порядком входного списка. */
+/** Неизменяемый снимок данных партии. Порядок игроков совпадает с порядком входного списка. */
 public final class GameState {
     /** Минимальное число игроков. */
     public static final int MIN_PLAYERS = 2;
@@ -13,6 +14,7 @@ public final class GameState {
 
     private final List<Player> players;
     private final Board board;
+    private final int currentPlayerIndex;
 
     /**
      * Создаёт начальное состояние с новым классическим полем.
@@ -32,6 +34,7 @@ public final class GameState {
         }
         this.players = List.copyOf(players);
         this.board = Board.createClassic();
+        this.currentPlayerIndex = 0;
     }
 
     /**
@@ -51,10 +54,39 @@ public final class GameState {
     }
 
     /**
-     * Возвращает первый игрок, которому предстоит начать партию.
-     * @return первый игрок, которому предстоит начать партию
+     * Возвращает игрока, которому принадлежит текущий ход.
+     * @return текущий игрок
      */
     public Player getCurrentPlayer() {
-        return players.get(0);
+        return players.get(currentPlayerIndex);
+    }
+
+    private GameState(List<Player> players, Board board, int currentPlayerIndex) {
+        this.players = List.copyOf(players);
+        this.board = board;
+        this.currentPlayerIndex = currentPlayerIndex;
+    }
+
+    /**
+     * Создаёт снимок с обновлённой версией текущего игрока.
+     * @param player новая версия с тем же идентификатором
+     * @return новый снимок с тем же полем и порядком игроков
+     * @throws IllegalArgumentException если игрок отсутствует или имеет другой идентификатор
+     */
+    public GameState withCurrentPlayer(Player player) {
+        if (player == null || !getCurrentPlayer().getId().equals(player.getId())) {
+            throw new IllegalArgumentException("Идентификатор текущего игрока должен сохраняться");
+        }
+        List<Player> updated = new ArrayList<>(players);
+        updated.set(currentPlayerIndex, player);
+        return new GameState(updated, board, currentPlayerIndex);
+    }
+
+    /**
+     * Создаёт снимок с очередью следующего игрока по кругу.
+     * @return новый снимок партии
+     */
+    public GameState nextPlayer() {
+        return new GameState(players, board, (currentPlayerIndex + 1) % players.size());
     }
 }

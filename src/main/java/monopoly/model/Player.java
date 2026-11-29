@@ -9,6 +9,8 @@ public final class Player {
     private final String name;
     private final int balance;
     private final int position;
+    private final boolean inJail;
+    private final int jailAttempts;
 
     /**
      * Создаёт игрока на старте с балансом 1500.
@@ -24,6 +26,8 @@ public final class Player {
         this.name = name;
         this.balance = INITIAL_BALANCE;
         this.position = 0;
+        this.inJail = false;
+        this.jailAttempts = 0;
     }
 
     /**
@@ -56,5 +60,80 @@ public final class Player {
      */
     public int getPosition() {
         return position;
+    }
+
+    private Player(Player source, int balance, int position, boolean inJail, int jailAttempts) {
+        this.id = source.id;
+        this.name = source.name;
+        this.balance = balance;
+        this.position = position;
+        this.inJail = inJail;
+        this.jailAttempts = jailAttempts;
+    }
+
+    /**
+     * Создаёт копию с новым балансом. Отрицательный баланс представляет непогашенный долг.
+     * @param balance новый баланс в целых денежных единицах
+     * @return новая версия игрока
+     */
+    public Player withBalance(int balance) {
+        return new Player(this, balance, position, inJail, jailAttempts);
+    }
+
+    /**
+     * Создаёт копию на другой клетке.
+     * @param position индекс от 0 до 39
+     * @return новая версия игрока
+     * @throws IllegalArgumentException если индекс вне поля или заключённый покидает клетку 10
+     */
+    public Player withPosition(int position) {
+        if (position < 0 || position >= Board.SIZE || (inJail && position != 10)) {
+            throw new IllegalArgumentException("Недопустимая позиция игрока");
+        }
+        return new Player(this, balance, position, inJail, jailAttempts);
+    }
+
+    /**
+     * Возвращает признак заключения.
+     * @return true, если игрок находится в тюрьме
+     */
+    public boolean isInJail() {
+        return inJail;
+    }
+
+    /**
+     * Возвращает число неудачных попыток выйти из тюрьмы броском.
+     * @return число от 0 до 2
+     */
+    public int getJailAttempts() {
+        return jailAttempts;
+    }
+
+    /**
+     * Создаёт копию, отправленную в тюрьму с обнулением попыток.
+     * @return игрок на клетке 10 с признаком заключения
+     */
+    public Player sentToJail() {
+        return new Player(this, balance, 10, true, 0);
+    }
+
+    /**
+     * Создаёт копию после неудачной попытки выйти из тюрьмы.
+     * @return новая версия заключённого
+     * @throws IllegalStateException если игрок свободен или уже исчерпал две попытки
+     */
+    public Player afterFailedJailAttempt() {
+        if (!inJail || jailAttempts >= 2) {
+            throw new IllegalStateException("Нельзя добавить неудачную попытку");
+        }
+        return new Player(this, balance, position, true, jailAttempts + 1);
+    }
+
+    /**
+     * Создаёт копию после освобождения, обнуляя счётчик попыток.
+     * @return свободный игрок на той же клетке
+     */
+    public Player releasedFromJail() {
+        return new Player(this, balance, position, false, 0);
     }
 }
