@@ -14,6 +14,14 @@ public interface TurnState {
         throw new InvalidCommandException("Завершение хода запрещено в фазе " + getPhase());
     }
 
+    default void buyProperty(TurnContext context) {
+        throw new InvalidCommandException("Покупка запрещена в фазе " + getPhase());
+    }
+
+    default void declinePurchase(TurnContext context) {
+        throw new InvalidCommandException("Отказ от покупки запрещён в фазе " + getPhase());
+    }
+
     default void resolveCell(TurnContext context) {
         throw new InvalidCommandException("Обработка клетки запрещена в фазе " + getPhase());
     }

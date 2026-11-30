@@ -1,14 +1,12 @@
 package monopoly.model;
 
 import java.util.List;
-import java.util.Optional;
 
-/** Покупаемая недвижимость. Здесь находится единственный источник данных о владельце. */
+/** Постоянные параметры недвижимости. Владение хранится в GameState. */
 public abstract class PropertyCell extends Cell {
     private final int price;
     private final int mortgageValue;
     private final List<Integer> rentRates;
-    private final Player owner;
 
     /**
      * Создаёт недвижимость без владельца.
@@ -34,7 +32,6 @@ public abstract class PropertyCell extends Cell {
         this.price = price;
         this.mortgageValue = price / 2;
         this.rentRates = List.copyOf(rentRates);
-        this.owner = null;
     }
 
     /**
@@ -61,11 +58,4 @@ public abstract class PropertyCell extends Cell {
         return rentRates;
     }
 
-    /**
-     * Возвращает владелец, либо пустой Optional для свободной недвижимости.
-     * @return владелец, либо пустой Optional для свободной недвижимости
-     */
-    public Optional<Player> getOwner() {
-        return Optional.ofNullable(owner);
-    }
 }

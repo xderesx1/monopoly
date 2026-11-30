@@ -13,7 +13,12 @@ public final class GameEngine {
 
     /** Создаёт новую партию с заданным seed и порядком игроков. */
     public GameEngine(List<Player> players, long seed) {
-        context = new TurnContext(new GameState(players), seed);
+        this(new GameState(players), seed);
+    }
+
+    /** Начинает управление подготовленным неизменяемым снимком с новой случайной последовательностью. */
+    public GameEngine(GameState initialState, long seed) {
+        context = new TurnContext(Objects.requireNonNull(initialState, "Состояние обязательно"), seed);
     }
 
     /** Передаёт выполнение объекту команды без проверки её конкретного класса. */
@@ -28,15 +33,21 @@ public final class GameEngine {
 
     /** Выполняет бросок, если текущее состояние разрешает это действие. */
     public ActionResult rollDice() {
-        context.beginAction();
-        context.getState().rollDice(context);
-        return context.result();
+        return context.perform(state -> state.rollDice(context));
     }
 
     /** Передаёт ход следующему игроку, если текущее состояние разрешает завершение. */
     public ActionResult endTurn() {
-        context.beginAction();
-        context.getState().endTurn(context);
-        return context.result();
+        return context.perform(state -> state.endTurn(context));
+    }
+
+    /** Покупает свободную недвижимость на текущей клетке, если состояние разрешает покупку. */
+    public ActionResult buyProperty() {
+        return context.perform(state -> state.buyProperty(context));
+    }
+
+    /** Передаёт свободную недвижимость в ожидание аукциона после отказа от покупки. */
+    public ActionResult declinePurchase() {
+        return context.perform(state -> state.declinePurchase(context));
     }
 }

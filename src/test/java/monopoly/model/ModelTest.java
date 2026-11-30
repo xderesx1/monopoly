@@ -144,7 +144,7 @@ class ModelTest {
             assertEquals(0, player.getPosition());
         }
         game.getBoard().getCells().stream().filter(PropertyCell.class::isInstance)
-                .map(PropertyCell.class::cast).forEach(property -> assertTrue(property.getOwner().isEmpty()));
+                .map(PropertyCell.class::cast).forEach(property -> assertTrue(game.getOwner(property.getIndex()).isEmpty()));
     }
 
     @ParameterizedTest

@@ -2,6 +2,8 @@ package monopoly.event;
 
 import monopoly.model.CellType;
 import monopoly.model.DiceRoll;
+import monopoly.model.Debt;
+import monopoly.model.PendingAuction;
 import monopoly.state.TurnPhase;
 
 /** Неизменяемые факты, которые интерфейс может отображать после действия. */
@@ -17,6 +19,12 @@ public interface GameEvent {
     record PhaseChanged(TurnPhase from, TurnPhase to) implements GameEvent { }
     record RulePending(String playerId, CellType type) implements GameEvent { }
 
-    enum MoneyReason { PASS_GO, TAX, JAIL_FINE }
+    record PurchaseOffered(String playerId, int propertyIndex, int price) implements GameEvent { }
+    record PropertyPurchased(String playerId, int propertyIndex, int price) implements GameEvent { }
+    record RentPaid(String payerId, String ownerId, int propertyIndex, int amount) implements GameEvent { }
+    record DebtCreated(Debt debt) implements GameEvent { }
+    record AuctionRequested(PendingAuction auction) implements GameEvent { }
+
+    enum MoneyReason { PASS_GO, TAX, JAIL_FINE, PURCHASE, RENT }
     enum JailReason { THREE_DOUBLES, GO_TO_JAIL_CELL }
 }

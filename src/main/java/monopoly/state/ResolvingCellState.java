@@ -3,6 +3,7 @@ package monopoly.state;
 import monopoly.engine.LandingAction;
 import monopoly.event.GameEvent;
 import monopoly.model.Cell;
+import monopoly.model.PropertyCell;
 
 /** Синхронно обрабатывает клетку. Команды игрока во время обработки запрещены. */
 public final class ResolvingCellState implements TurnState {
@@ -17,12 +18,14 @@ public final class ResolvingCellState implements TurnState {
         LandingAction action = LandingAction.forType(cell.getType());
         action.apply(context, cell);
         context.addEvent(new GameEvent.CellResolved(context.getPlayer().getId(), cell.getIndex(), cell.getType()));
-        if (context.getPlayer().getBalance() < 0 || action.requiresDecision()) {
+        if (context.hasDebt()) {
+            context.transitionTo(new DebtState());
+        } else if (cell instanceof PropertyCell && context.getGame().getOwner(cell.getIndex()).isEmpty()) {
+            context.transitionTo(new AwaitingPurchaseState());
+        } else if (action.requiresDecision()) {
             context.transitionTo(new AwaitingDecisionState());
-        } else if (context.hasExtraRoll()) {
-            context.transitionTo(new AwaitingRollState());
         } else {
-            context.transitionTo(new TurnEndState());
+            context.finishLanding();
         }
     }
 }

@@ -72,11 +72,15 @@ public final class Player {
     }
 
     /**
-     * Создаёт копию с новым балансом. Отрицательный баланс представляет непогашенный долг.
-     * @param balance новый баланс в целых денежных единицах
+     * Создаёт копию с новым неотрицательным балансом.
+     * @param balance новый неотрицательный баланс в целых денежных единицах
+     * @throws IllegalArgumentException если баланс отрицательный
      * @return новая версия игрока
      */
     public Player withBalance(int balance) {
+        if (balance < 0) {
+            throw new IllegalArgumentException("Баланс не может быть отрицательным");
+        }
         return new Player(this, balance, position, inJail, jailAttempts);
     }
 

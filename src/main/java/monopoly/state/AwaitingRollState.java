@@ -2,6 +2,7 @@ package monopoly.state;
 
 import monopoly.event.GameEvent;
 import monopoly.model.DiceRoll;
+import monopoly.model.Debt;
 import monopoly.model.Player;
 
 /** Ожидает первый или дополнительный бросок и запрещает завершение хода. */
@@ -41,9 +42,8 @@ public final class AwaitingRollState implements TurnState {
             return;
         }
         if (!roll.isDouble()) {
-            context.changeMoney(-50, GameEvent.MoneyReason.JAIL_FINE);
-            if (context.getPlayer().getBalance() < 0) {
-                context.transitionTo(new AwaitingDecisionState());
+            if (!context.payBank(50, Debt.Reason.JAIL_FINE)) {
+                context.transitionTo(new DebtState());
                 return;
             }
         }
