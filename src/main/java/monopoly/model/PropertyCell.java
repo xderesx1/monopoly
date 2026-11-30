@@ -58,4 +58,11 @@ public abstract class PropertyCell extends Cell {
         return rentRates;
     }
 
+    /**
+     * Вычисляет стоимость выкупа залога с 10% процентов, округлённых вверх.
+     * @return залоговая стоимость плюс (залоговая стоимость + 9) / 10
+     */
+    public int getRedemptionCost() {
+        return mortgageValue + (mortgageValue + 9) / 10;
+    }
 }

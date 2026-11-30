@@ -5,6 +5,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Random;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import monopoly.model.ColorGroup;
 import monopoly.engine.RentCalculator;
 import monopoly.model.Debt;
 import monopoly.model.PendingAuction;
@@ -127,6 +129,9 @@ public final class TurnContext {
             return;
         }
         int rent = RentCalculator.calculate(game, property.getIndex(), lastRoll);
+        if (rent == 0) {
+            return;
+        }
         String ownerId = owner.orElseThrow().getId();
         if (requestPayment(rent, Optional.of(ownerId), Debt.Reason.RENT)) {
             addEvent(new GameEvent.RentPaid(getPlayer().getId(), ownerId, property.getIndex(), rent));
@@ -163,6 +168,76 @@ public final class TurnContext {
             transitionTo(new AwaitingRollState());
         } else {
             transitionTo(new TurnEndState());
+        }
+    }
+
+    public void build(int index) {
+        GameState before = applyPropertyChange(() -> game.withBuilding(index), GameEvent.MoneyReason.BUILDING_PURCHASE);
+        addBuildingEvent(before, index);
+    }
+
+    public void sellBuilding(int index) {
+        GameState before = applyPropertyChange(() -> game.withSoldBuilding(index), GameEvent.MoneyReason.BUILDING_SALE);
+        addBuildingEvent(before, index);
+        settleDebtIfPossible();
+    }
+
+    public void sellAllBuildings(ColorGroup color) {
+        GameState before = applyPropertyChange(() -> game.withAllBuildingsSold(color), GameEvent.MoneyReason.BUILDING_SALE);
+        before.getStreets(color).stream().filter(street -> before.getBuildingLevel(street.getIndex()) > 0)
+                .forEach(street -> addBuildingEvent(before, street.getIndex()));
+        settleDebtIfPossible();
+    }
+
+    public void mortgage(int index) {
+        applyPropertyChange(() -> game.withMortgage(index), GameEvent.MoneyReason.MORTGAGE);
+        int amount = ((PropertyCell) game.getBoard().getCell(index)).getMortgageValue();
+        addEvent(new GameEvent.PropertyMortgaged(getPlayer().getId(), index, amount));
+        settleDebtIfPossible();
+    }
+
+    public void redeemMortgage(int index) {
+        applyPropertyChange(() -> game.withRedeemedMortgage(index), GameEvent.MoneyReason.MORTGAGE_REDEMPTION);
+        int cost = ((PropertyCell) game.getBoard().getCell(index)).getRedemptionCost();
+        addEvent(new GameEvent.MortgageRedeemed(getPlayer().getId(), index, cost));
+    }
+
+    private GameState applyPropertyChange(Supplier<GameState> change, GameEvent.MoneyReason reason) {
+        GameState before = game;
+        try {
+            game = change.get();
+        } catch (IllegalArgumentException | IllegalStateException | IndexOutOfBoundsException exception) {
+            throw new InvalidCommandException(exception.getMessage());
+        }
+        int amount = getPlayer().getBalance() - before.getCurrentPlayer().getBalance();
+        addEvent(new GameEvent.MoneyChanged(getPlayer().getId(), amount, reason));
+        return before;
+    }
+
+    private void addBuildingEvent(GameState before, int index) {
+        addEvent(new GameEvent.BuildingChanged(getPlayer().getId(), index,
+                before.getBuildingLevel(index), game.getBuildingLevel(index)));
+    }
+
+    private void settleDebtIfPossible() {
+        if (debt == null || getPlayer().getBalance() < debt.amount()) {
+            return;
+        }
+        Debt settled = debt;
+        requestPayment(settled.amount(), settled.creditorId(), settled.reason());
+        debt = null;
+        addEvent(new GameEvent.DebtSettled(settled));
+        if (settled.reason() == Debt.Reason.RENT) {
+            addEvent(new GameEvent.RentPaid(getPlayer().getId(), settled.creditorId().orElseThrow(),
+                    getPlayer().getPosition(), settled.amount()));
+        }
+        if (settled.reason() == Debt.Reason.JAIL_FINE) {
+            releaseFromJail();
+            movePlayer(lastRoll.total());
+            transitionTo(new ResolvingCellState());
+            getState().resolveCell(this);
+        } else {
+            finishLanding();
         }
     }
 

@@ -3,7 +3,7 @@ package monopoly.state;
 import monopoly.engine.InvalidCommandException;
 
 /** Принимает доступное решение игрока и учитывает право на дополнительный бросок. */
-public final class AwaitingDecisionState implements TurnState {
+public final class AwaitingDecisionState implements PropertyManagementState {
     @Override
     public TurnPhase getPhase() {
         return TurnPhase.AWAITING_DECISION;

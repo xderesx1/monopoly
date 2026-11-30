@@ -1,7 +1,7 @@
 package monopoly.state;
 
 /** Завершает ход и передаёт очередь следующему игроку. Повторный бросок запрещён. */
-public final class TurnEndState implements TurnState {
+public final class TurnEndState implements PropertyManagementState {
     @Override
     public TurnPhase getPhase() {
         return TurnPhase.TURN_END;

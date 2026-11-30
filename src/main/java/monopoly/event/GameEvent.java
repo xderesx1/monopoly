@@ -25,6 +25,11 @@ public interface GameEvent {
     record DebtCreated(Debt debt) implements GameEvent { }
     record AuctionRequested(PendingAuction auction) implements GameEvent { }
 
-    enum MoneyReason { PASS_GO, TAX, JAIL_FINE, PURCHASE, RENT }
+    record BuildingChanged(String playerId, int streetIndex, int fromLevel, int toLevel) implements GameEvent { }
+    record PropertyMortgaged(String playerId, int propertyIndex, int amount) implements GameEvent { }
+    record MortgageRedeemed(String playerId, int propertyIndex, int cost) implements GameEvent { }
+    record DebtSettled(Debt debt) implements GameEvent { }
+
+    enum MoneyReason { PASS_GO, TAX, JAIL_FINE, PURCHASE, RENT, BUILDING_PURCHASE, BUILDING_SALE, MORTGAGE, MORTGAGE_REDEMPTION }
     enum JailReason { THREE_DOUBLES, GO_TO_JAIL_CELL }
 }

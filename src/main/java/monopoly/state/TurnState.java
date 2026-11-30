@@ -1,6 +1,7 @@
 package monopoly.state;
 
 import monopoly.engine.InvalidCommandException;
+import monopoly.model.ColorGroup;
 
 /** Состояние определяет, какие действия разрешены в текущей фазе хода. */
 public interface TurnState {
@@ -20,6 +21,26 @@ public interface TurnState {
 
     default void declinePurchase(TurnContext context) {
         throw new InvalidCommandException("Отказ от покупки запрещён в фазе " + getPhase());
+    }
+
+    default void build(TurnContext context, int index) {
+        throw new InvalidCommandException("Строительство запрещено в фазе " + getPhase());
+    }
+
+    default void sellBuilding(TurnContext context, int index) {
+        throw new InvalidCommandException("Продажа здания запрещена в фазе " + getPhase());
+    }
+
+    default void sellAllBuildings(TurnContext context, ColorGroup color) {
+        throw new InvalidCommandException("Продажа застройки запрещена в фазе " + getPhase());
+    }
+
+    default void mortgage(TurnContext context, int index) {
+        throw new InvalidCommandException("Залог запрещён в фазе " + getPhase());
+    }
+
+    default void redeemMortgage(TurnContext context, int index) {
+        throw new InvalidCommandException("Выкуп залога запрещён в фазе " + getPhase());
     }
 
     default void resolveCell(TurnContext context) {

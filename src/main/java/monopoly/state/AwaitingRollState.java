@@ -6,7 +6,7 @@ import monopoly.model.Debt;
 import monopoly.model.Player;
 
 /** Ожидает первый или дополнительный бросок и запрещает завершение хода. */
-public final class AwaitingRollState implements TurnState {
+public final class AwaitingRollState implements PropertyManagementState {
     @Override
     public TurnPhase getPhase() {
         return TurnPhase.AWAITING_ROLL;

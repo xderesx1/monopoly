@@ -1,7 +1,7 @@
 package monopoly.state;
 
 /** Требует решения о свободной недвижимости до завершения хода или дополнительного броска. */
-public final class AwaitingPurchaseState implements TurnState {
+public final class AwaitingPurchaseState implements PropertyManagementState {
     @Override
     public TurnPhase getPhase() {
         return TurnPhase.AWAITING_PURCHASE;

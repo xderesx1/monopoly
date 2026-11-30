@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Objects;
 import monopoly.command.GameCommand;
 import monopoly.model.GameState;
+import monopoly.model.ColorGroup;
 import monopoly.model.Player;
 import monopoly.state.TurnContext;
 
@@ -49,5 +50,30 @@ public final class GameEngine {
     /** Передаёт свободную недвижимость в ожидание аукциона после отказа от покупки. */
     public ActionResult declinePurchase() {
         return context.perform(state -> state.declinePurchase(context));
+    }
+
+    /** Строит следующий дом или отель на своей улице в разрешённой фазе. */
+    public ActionResult build(int index) {
+        return context.perform(state -> state.build(context, index));
+    }
+
+    /** Продаёт один дом или заменяет отель четырьмя домами. */
+    public ActionResult sellBuilding(int index) {
+        return context.perform(state -> state.sellBuilding(context, index));
+    }
+
+    /** Продаёт всю застройку своей цветовой группы. */
+    public ActionResult sellAllBuildings(ColorGroup color) {
+        return context.perform(state -> state.sellAllBuildings(context, color));
+    }
+
+    /** Закладывает свою недвижимость в разрешённой фазе. */
+    public ActionResult mortgage(int index) {
+        return context.perform(state -> state.mortgage(context, index));
+    }
+
+    /** Выкупает свой залог с 10% процентов, округлённых вверх. */
+    public ActionResult redeemMortgage(int index) {
+        return context.perform(state -> state.redeemMortgage(context, index));
     }
 }

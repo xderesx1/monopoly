@@ -21,10 +21,14 @@ public final class RentCalculator {
             throw new IllegalArgumentException("Аренда рассчитывается только для недвижимости");
         }
         Player owner = game.getOwner(propertyIndex).orElse(null);
-        if (owner == null || owner.getId().equals(game.getCurrentPlayer().getId())) {
+        if (owner == null || owner.getId().equals(game.getCurrentPlayer().getId()) || game.isMortgaged(propertyIndex)) {
             return 0;
         }
         if (property instanceof Street street) {
+            int level = game.getBuildingLevel(propertyIndex);
+            if (level > 0) {
+                return street.getRentRates().get(level);
+            }
             int multiplier = game.hasMonopoly(owner.getId(), street.getColorGroup()) ? 2 : 1;
             return street.getRentRates().get(0) * multiplier;
         }

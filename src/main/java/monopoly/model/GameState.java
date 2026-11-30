@@ -20,6 +20,8 @@ public final class GameState {
     private final Board board;
     private final int currentPlayerIndex;
     private final Map<Integer, String> owners;
+    private final Map<Integer, Integer> buildingLevels;
+    private final Set<Integer> mortgages;
 
     /**
      * Создаёт начальное состояние с новым классическим полем.
@@ -41,6 +43,8 @@ public final class GameState {
         this.board = Board.createClassic();
         this.currentPlayerIndex = 0;
         this.owners = Map.of();
+        this.buildingLevels = Map.of();
+        this.mortgages = Set.of();
     }
 
     /**
@@ -67,11 +71,14 @@ public final class GameState {
         return players.get(currentPlayerIndex);
     }
 
-    private GameState(List<Player> players, Board board, int currentPlayerIndex, Map<Integer, String> owners) {
+    private GameState(List<Player> players, Board board, int currentPlayerIndex, Map<Integer, String> owners,
+                      Map<Integer, Integer> buildingLevels, Set<Integer> mortgages) {
         this.players = List.copyOf(players);
         this.board = board;
         this.currentPlayerIndex = currentPlayerIndex;
         this.owners = Map.copyOf(owners);
+        this.buildingLevels = Map.copyOf(buildingLevels);
+        this.mortgages = Set.copyOf(mortgages);
     }
 
     /**
@@ -86,7 +93,7 @@ public final class GameState {
         }
         List<Player> updated = new ArrayList<>(players);
         updated.set(currentPlayerIndex, player);
-        return new GameState(updated, board, currentPlayerIndex, owners);
+        return new GameState(updated, board, currentPlayerIndex, owners, buildingLevels, mortgages);
     }
 
     /**
@@ -94,7 +101,7 @@ public final class GameState {
      * @return новый снимок партии
      */
     public GameState nextPlayer() {
-        return new GameState(players, board, (currentPlayerIndex + 1) % players.size(), owners);
+        return new GameState(players, board, (currentPlayerIndex + 1) % players.size(), owners, buildingLevels, mortgages);
     }
 
     /**
@@ -168,7 +175,7 @@ public final class GameState {
         updated.set(currentPlayerIndex, getCurrentPlayer().withBalance(getCurrentPlayer().getBalance() - property.getPrice()));
         Map<Integer, String> updatedOwners = new HashMap<>(owners);
         updatedOwners.put(propertyIndex, getCurrentPlayer().getId());
-        return new GameState(updated, board, currentPlayerIndex, updatedOwners);
+        return new GameState(updated, board, currentPlayerIndex, updatedOwners, buildingLevels, mortgages);
     }
 
     /**
@@ -210,7 +217,7 @@ public final class GameState {
             }
             return player;
         }).toList();
-        return new GameState(updated, board, currentPlayerIndex, owners);
+        return new GameState(updated, board, currentPlayerIndex, owners, buildingLevels, mortgages);
     }
 
     private void requireFunds(int amount) {
@@ -220,5 +227,233 @@ public final class GameState {
         if (getCurrentPlayer().getBalance() < amount) {
             throw new IllegalStateException("Недостаточно денег");
         }
+    }
+
+    /**
+     * Возвращает уровень застройки улицы.
+     * @param streetIndex индекс улицы
+     * @return 0 для пустой улицы, 1–4 для домов, 5 для отеля
+     * @throws IllegalArgumentException если клетка не является улицей
+     * @throws IndexOutOfBoundsException если индекс вне поля
+     */
+    public int getBuildingLevel(int streetIndex) {
+        requireStreet(streetIndex);
+        return buildingLevels.getOrDefault(streetIndex, 0);
+    }
+
+    /**
+     * Возвращает число физических домов на улице.
+     * @param streetIndex индекс улицы
+     * @return число от 0 до 4, для отеля возвращается 0
+     * @throws IllegalArgumentException если клетка не является улицей
+     * @throws IndexOutOfBoundsException если индекс вне поля
+     */
+    public int getHouseCount(int streetIndex) {
+        int level = getBuildingLevel(streetIndex);
+        return level == 5 ? 0 : level;
+    }
+
+    /**
+     * Проверяет наличие отеля.
+     * @param streetIndex индекс улицы
+     * @return true, если на улице отель
+     * @throws IllegalArgumentException если клетка не является улицей
+     * @throws IndexOutOfBoundsException если индекс вне поля
+     */
+    public boolean hasHotel(int streetIndex) {
+        return getBuildingLevel(streetIndex) == 5;
+    }
+
+    /**
+     * Возвращает улицы цветовой группы по порядку поля.
+     * @param colorGroup цветовая группа
+     * @return неизменяемый список улиц
+     * @throws NullPointerException если группа отсутствует
+     */
+    public List<Street> getStreets(ColorGroup colorGroup) {
+        Objects.requireNonNull(colorGroup, "Цветовая группа обязательна");
+        return board.getCells().stream().filter(Street.class::isInstance).map(Street.class::cast)
+                .filter(street -> street.getColorGroup() == colorGroup).toList();
+    }
+
+    /**
+     * Вычисляет запас банка по фактическим зданиям поля.
+     * @return неизменяемые данные банка
+     */
+    public Bank getBank() {
+        int housesUsed = buildingLevels.values().stream().filter(level -> level < 5).mapToInt(Integer::intValue).sum();
+        int hotelsUsed = (int) buildingLevels.values().stream().filter(level -> level == 5).count();
+        return new Bank(Bank.TOTAL_HOUSES - housesUsed, Bank.TOTAL_HOTELS - hotelsUsed);
+    }
+
+    /**
+     * Проверяет залог недвижимости.
+     * @param propertyIndex индекс недвижимости
+     * @return true, если недвижимость заложена
+     * @throws IllegalArgumentException если клетка не является недвижимостью
+     * @throws IndexOutOfBoundsException если индекс вне поля
+     */
+    public boolean isMortgaged(int propertyIndex) {
+        requireProperty(propertyIndex);
+        return mortgages.contains(propertyIndex);
+    }
+
+    /**
+     * Строит следующий дом или заменяет четыре дома отелем на своей улице.
+     * @param streetIndex индекс улицы
+     * @return новый снимок с оплатой и обновлённой застройкой
+     * @throws IllegalArgumentException если клетка не является улицей
+     * @throws IllegalStateException если нарушены владение, монополия, равномерность, запас банка или платёж
+     * @throws IndexOutOfBoundsException если индекс вне поля
+     */
+    public GameState withBuilding(int streetIndex) {
+        Street street = requireStreet(streetIndex);
+        requireOwnership(streetIndex);
+        ColorGroup color = street.getColorGroup();
+        List<Street> group = getStreets(color);
+        if (!hasMonopoly(getCurrentPlayer().getId(), color) || group.stream().anyMatch(cell -> isMortgaged(cell.getIndex()))) {
+            throw new IllegalStateException("Для строительства нужен полный комплект без залога");
+        }
+        int level = getBuildingLevel(streetIndex);
+        int minimum = group.stream().mapToInt(cell -> getBuildingLevel(cell.getIndex())).min().orElseThrow();
+        if (level == 5 || level != minimum) {
+            throw new IllegalStateException("Нарушена равномерность или на улице уже есть отель");
+        }
+        Bank bank = getBank();
+        if ((level < 4 && bank.getAvailableHouses() == 0) || (level == 4 && bank.getAvailableHotels() == 0)) {
+            throw new IllegalStateException("В банке нет нужного здания");
+        }
+        requireFunds(color.getBuildingCost());
+        return withLevel(streetIndex, level + 1, getCurrentPlayer().getBalance() - color.getBuildingCost());
+    }
+
+    /**
+     * Продаёт один дом или заменяет отель четырьмя домами, получая половину цены одного здания.
+     * @param streetIndex индекс своей улицы
+     * @return новый снимок с выплатой и уменьшенным уровнем
+     * @throws IllegalArgumentException если клетка не является улицей
+     * @throws IllegalStateException если нет владения, здания, равномерности или четырёх домов для замены отеля
+     * @throws IndexOutOfBoundsException если индекс вне поля
+     * @throws ArithmeticException если выплата не помещается в баланс
+     */
+    public GameState withSoldBuilding(int streetIndex) {
+        Street street = requireStreet(streetIndex);
+        requireOwnership(streetIndex);
+        int level = getBuildingLevel(streetIndex);
+        int maximum = getStreets(street.getColorGroup()).stream()
+                .mapToInt(cell -> getBuildingLevel(cell.getIndex())).max().orElseThrow();
+        if (level == 0 || level != maximum) {
+            throw new IllegalStateException("Продавать нужно равномерно, начиная с наиболее застроенных улиц");
+        }
+        if (level == 5 && getBank().getAvailableHouses() < 4) {
+            throw new IllegalStateException("Для замены отеля нужны четыре дома, можно продать всю застройку группы");
+        }
+        int balance = Math.addExact(getCurrentPlayer().getBalance(), street.getColorGroup().getBuildingCost() / 2);
+        return withLevel(streetIndex, level - 1, balance);
+    }
+
+    /**
+     * Продаёт все здания цветовой группы одной операцией, в том числе при дефиците домов.
+     * Отель оценивается как пять оплаченных ступеней застройки.
+     * @param colorGroup полностью принадлежащая игроку группа
+     * @return новый снимок с пустыми улицами и выплатой половины затрат
+     * @throws NullPointerException если группа отсутствует
+     * @throws IllegalStateException если нет монополии или зданий
+     * @throws ArithmeticException если выплата не помещается в баланс
+     */
+    public GameState withAllBuildingsSold(ColorGroup colorGroup) {
+        if (!hasMonopoly(getCurrentPlayer().getId(), colorGroup)) {
+            throw new IllegalStateException("Группа должна целиком принадлежать игроку");
+        }
+        List<Street> group = getStreets(colorGroup);
+        int levels = group.stream().mapToInt(cell -> getBuildingLevel(cell.getIndex())).sum();
+        if (levels == 0) {
+            throw new IllegalStateException("В группе нет зданий");
+        }
+        int balance = Math.addExact(getCurrentPlayer().getBalance(), levels * (colorGroup.getBuildingCost() / 2));
+        Map<Integer, Integer> updated = new HashMap<>(buildingLevels);
+        group.forEach(cell -> updated.remove(cell.getIndex()));
+        return withDevelopment(balance, updated, mortgages);
+    }
+
+    /**
+     * Закладывает свою недвижимость за её залоговую стоимость.
+     * @param propertyIndex индекс недвижимости
+     * @return новый снимок с залогом и выплатой
+     * @throws IllegalArgumentException если клетка не является недвижимостью
+     * @throws IllegalStateException если нет владения, залог уже есть или в цветовой группе стоят здания
+     * @throws IndexOutOfBoundsException если индекс вне поля
+     * @throws ArithmeticException если выплата не помещается в баланс
+     */
+    public GameState withMortgage(int propertyIndex) {
+        PropertyCell property = requireProperty(propertyIndex);
+        requireOwnership(propertyIndex);
+        if (isMortgaged(propertyIndex)) {
+            throw new IllegalStateException("Недвижимость уже заложена");
+        }
+        if (property instanceof Street street && getStreets(street.getColorGroup()).stream()
+                .anyMatch(cell -> getBuildingLevel(cell.getIndex()) > 0)) {
+            throw new IllegalStateException("Перед залогом нужно продать все здания цветовой группы");
+        }
+        int balance = Math.addExact(getCurrentPlayer().getBalance(), property.getMortgageValue());
+        Set<Integer> updated = new HashSet<>(mortgages);
+        updated.add(propertyIndex);
+        return withDevelopment(balance, buildingLevels, updated);
+    }
+
+    /**
+     * Выкупает свою недвижимость за залоговую стоимость плюс 10% с округлением процентов вверх.
+     * @param propertyIndex индекс заложенной недвижимости
+     * @return новый снимок после оплаты и снятия залога
+     * @throws IllegalArgumentException если клетка не является недвижимостью
+     * @throws IllegalStateException если нет владения, залога или средств
+     * @throws IndexOutOfBoundsException если индекс вне поля
+     */
+    public GameState withRedeemedMortgage(int propertyIndex) {
+        PropertyCell property = requireProperty(propertyIndex);
+        requireOwnership(propertyIndex);
+        if (!isMortgaged(propertyIndex)) {
+            throw new IllegalStateException("Недвижимость не заложена");
+        }
+        requireFunds(property.getRedemptionCost());
+        Set<Integer> updated = new HashSet<>(mortgages);
+        updated.remove(propertyIndex);
+        return withDevelopment(getCurrentPlayer().getBalance() - property.getRedemptionCost(), buildingLevels, updated);
+    }
+
+    private PropertyCell requireProperty(int index) {
+        if (!(board.getCell(index) instanceof PropertyCell property)) {
+            throw new IllegalArgumentException("Нужна покупаемая недвижимость");
+        }
+        return property;
+    }
+
+    private Street requireStreet(int index) {
+        if (!(board.getCell(index) instanceof Street street)) {
+            throw new IllegalArgumentException("Нужна улица");
+        }
+        return street;
+    }
+
+    private void requireOwnership(int index) {
+        if (!getCurrentPlayer().getId().equals(owners.get(index))) {
+            throw new IllegalStateException("Операция доступна только владельцу");
+        }
+    }
+
+    private GameState withLevel(int index, int level, int balance) {
+        Map<Integer, Integer> updated = new HashMap<>(buildingLevels);
+        if (level == 0) {
+            updated.remove(index);
+        } else {
+            updated.put(index, level);
+        }
+        return withDevelopment(balance, updated, mortgages);
+    }
+
+    private GameState withDevelopment(int balance, Map<Integer, Integer> levels, Set<Integer> pledged) {
+        List<Player> updated = new ArrayList<>(players);
+        updated.set(currentPlayerIndex, getCurrentPlayer().withBalance(balance));
+        return new GameState(updated, board, currentPlayerIndex, owners, levels, pledged);
     }
 }
