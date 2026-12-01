@@ -2,6 +2,15 @@ package monopoly.state;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.EnumMap;
+import monopoly.model.Card;
+import monopoly.model.CardEffect;
+import monopoly.model.CardEffectTarget;
+import monopoly.model.Deck;
+import monopoly.model.DeckType;
+import monopoly.model.Street;
+import monopoly.model.Utility;
 import java.util.Optional;
 import java.util.Random;
 import java.util.function.Consumer;
@@ -27,7 +36,7 @@ import monopoly.model.Player;
  * Рабочие данные состояний. Движок хранит свой экземпляр приватно и возвращает только снимки.
  * Генератор принадлежит этому контексту и наружу не передаётся.
  */
-public final class TurnContext {
+public final class TurnContext implements CardEffectTarget {
     private final Random random;
     private final List<GameEvent> events = new ArrayList<>();
     private GameState game;
@@ -39,11 +48,20 @@ public final class TurnContext {
     private Auction auction;
     private final long seed;
     private long rollCount;
+    private Map<DeckType, Deck<Card>> decks;
+    private Map<DeckType, String> jailCardHolders = Map.of();
+    private List<Card> pendingCards = List.of();
+    private List<Debt> pendingCardPayments = List.of();
+    private boolean landingPending;
+    private int cardRentMultiplier = 1;
+    private boolean utilityCardRent;
 
     public TurnContext(GameState initialState, long seed) {
         this.game = initialState;
         this.seed = seed;
         this.random = new Random(seed);
+        this.decks = Map.of(DeckType.CHANCE, DeckType.CHANCE.createDeck(random),
+                DeckType.COMMUNITY_CHEST, DeckType.COMMUNITY_CHEST.createDeck(random));
     }
 
     public GameState getGame() {
@@ -67,10 +85,15 @@ public final class TurnContext {
     }
 
     public DiceRoll rollDice() {
-        lastRoll = new DiceRoll(random.nextInt(6) + 1, random.nextInt(6) + 1);
-        rollCount++;
+        lastRoll = nextDiceRoll();
         addEvent(new GameEvent.DiceRolled(getPlayer().getId(), lastRoll));
         return lastRoll;
+    }
+
+    private DiceRoll nextDiceRoll() {
+        DiceRoll roll = new DiceRoll(random.nextInt(6) + 1, random.nextInt(6) + 1);
+        rollCount++;
+        return roll;
     }
 
     public int getConsecutiveDoubles() {
@@ -107,17 +130,24 @@ public final class TurnContext {
     }
 
     private boolean requestPayment(int amount, Optional<String> creditorId, Debt.Reason reason) {
-        if (getPlayer().getBalance() < amount) {
-            debt = new Debt(getPlayer().getId(), creditorId, amount, reason);
+        return requestPayment(new Debt(getPlayer().getId(), creditorId, amount, reason));
+    }
+
+    private boolean requestPayment(Debt payment) {
+        if (game.getPlayer(payment.debtorId()).getBalance() < payment.amount()) {
+            debt = payment;
             addEvent(new GameEvent.DebtCreated(debt));
             return false;
         }
-        GameState updated = creditorId.isPresent()
-                ? game.transferTo(creditorId.orElseThrow(), amount) : game.payBank(amount);
-        GameEvent.MoneyReason moneyReason = GameEvent.MoneyReason.valueOf(reason.name());
-        game = updated;
-        addEvent(new GameEvent.MoneyChanged(getPlayer().getId(), -amount, moneyReason));
-        creditorId.ifPresent(id -> addEvent(new GameEvent.MoneyChanged(id, amount, moneyReason)));
+        String turnPlayerId = getPlayer().getId();
+        GameState payerState = game.withCurrentPlayerId(payment.debtorId());
+        GameState updated = payment.creditorId().isPresent()
+                ? payerState.transferTo(payment.creditorId().orElseThrow(), payment.amount())
+                : payerState.payBank(payment.amount());
+        GameEvent.MoneyReason reason = GameEvent.MoneyReason.valueOf(payment.reason().name());
+        game = updated.withCurrentPlayerId(turnPlayerId);
+        addEvent(new GameEvent.MoneyChanged(payment.debtorId(), -payment.amount(), reason));
+        payment.creditorId().ifPresent(id -> addEvent(new GameEvent.MoneyChanged(id, payment.amount(), reason)));
         return true;
     }
 
@@ -130,7 +160,14 @@ public final class TurnContext {
         if (owner.orElseThrow().getId().equals(getPlayer().getId())) {
             return;
         }
-        int rent = RentCalculator.calculate(game, property.getIndex(), lastRoll);
+        int rent;
+        if (utilityCardRent && property instanceof Utility && !game.isMortgaged(property.getIndex())) {
+            DiceRoll utilityRoll = nextDiceRoll();
+            addEvent(new GameEvent.UtilityRentRolled(getPlayer().getId(), utilityRoll));
+            rent = utilityRoll.total() * 10;
+        } else {
+            rent = RentCalculator.calculate(game, property.getIndex(), lastRoll) * cardRentMultiplier;
+        }
         if (rent == 0) {
             return;
         }
@@ -236,43 +273,58 @@ public final class TurnContext {
     public void mortgage(int index) {
         applyPropertyChange(() -> game.withMortgage(index), GameEvent.MoneyReason.MORTGAGE);
         int amount = ((PropertyCell) game.getBoard().getCell(index)).getMortgageValue();
-        addEvent(new GameEvent.PropertyMortgaged(getPlayer().getId(), index, amount));
+        addEvent(new GameEvent.PropertyMortgaged(getFinancialPlayerId(), index, amount));
         settleDebtIfPossible();
     }
 
     public void redeemMortgage(int index) {
         applyPropertyChange(() -> game.withRedeemedMortgage(index), GameEvent.MoneyReason.MORTGAGE_REDEMPTION);
         int cost = ((PropertyCell) game.getBoard().getCell(index)).getRedemptionCost();
-        addEvent(new GameEvent.MortgageRedeemed(getPlayer().getId(), index, cost));
+        addEvent(new GameEvent.MortgageRedeemed(getFinancialPlayerId(), index, cost));
+    }
+
+    private String getFinancialPlayerId() {
+        return debt == null ? getPlayer().getId() : debt.debtorId();
     }
 
     private GameState applyPropertyChange(Supplier<GameState> change, GameEvent.MoneyReason reason) {
         GameState before = game;
+        String actorId = getFinancialPlayerId();
         try {
-            game = change.get();
+            game = game.withCurrentPlayerId(actorId);
+            game = change.get().withCurrentPlayerId(before.getCurrentPlayer().getId());
         } catch (IllegalArgumentException | IllegalStateException | IndexOutOfBoundsException exception) {
             throw new InvalidCommandException(exception.getMessage());
         }
-        int amount = getPlayer().getBalance() - before.getCurrentPlayer().getBalance();
-        addEvent(new GameEvent.MoneyChanged(getPlayer().getId(), amount, reason));
+        int amount = game.getPlayer(actorId).getBalance() - before.getPlayer(actorId).getBalance();
+        addEvent(new GameEvent.MoneyChanged(actorId, amount, reason));
         return before;
     }
 
     private void addBuildingEvent(GameState before, int index) {
-        addEvent(new GameEvent.BuildingChanged(getPlayer().getId(), index,
+        addEvent(new GameEvent.BuildingChanged(getFinancialPlayerId(), index,
                 before.getBuildingLevel(index), game.getBuildingLevel(index)));
     }
 
     private void settleDebtIfPossible() {
-        if (debt == null || getPlayer().getBalance() < debt.amount()) {
+        if (debt == null || game.getPlayer(debt.debtorId()).getBalance() < debt.amount()) {
             return;
         }
         Debt settled = debt;
-        requestPayment(settled.amount(), settled.creditorId(), settled.reason());
+        requestPayment(settled);
         debt = null;
         addEvent(new GameEvent.DebtSettled(settled));
+        if (settled.reason() == Debt.Reason.CARD) {
+            pendingCardPayments = List.copyOf(pendingCardPayments.subList(1, pendingCardPayments.size()));
+            processCardPayments();
+            if (!hasDebt()) {
+                completeCards();
+                finishLanding();
+            }
+            return;
+        }
         if (settled.reason() == Debt.Reason.RENT) {
-            addEvent(new GameEvent.RentPaid(getPlayer().getId(), settled.creditorId().orElseThrow(),
+            addEvent(new GameEvent.RentPaid(settled.debtorId(), settled.creditorId().orElseThrow(),
                     getPlayer().getPosition(), settled.amount()));
         }
         if (settled.reason() == Debt.Reason.JAIL_FINE) {
@@ -281,6 +333,7 @@ public final class TurnContext {
             transitionTo(new ResolvingCellState());
             getState().resolveCell(this);
         } else {
+            completeCards();
             finishLanding();
         }
     }
@@ -309,6 +362,179 @@ public final class TurnContext {
         addEvent(new GameEvent.ReleasedFromJail(getPlayer().getId()));
     }
 
+    /** Вытягивает карточку и применяет полиморфный эффект. */
+    public void drawCard(DeckType type) {
+        Card card = decks.get(type).top();
+        setDeck(type, decks.get(type).withoutTop());
+        addEvent(new GameEvent.CardDrawn(getPlayer().getId(), card));
+        List<Card> updated = new ArrayList<>(pendingCards);
+        updated.add(card);
+        pendingCards = List.copyOf(updated);
+        card.getEffect().apply(this, card);
+    }
+
+    /** Завершает эффекты цепочки и возвращает использованные обычные карточки вниз своих колод. */
+    public void completeCards() {
+        if (hasDebt()) {
+            return;
+        }
+        for (int index = pendingCards.size() - 1; index >= 0; index--) {
+            Card card = pendingCards.get(index);
+            addEvent(new GameEvent.CardApplied(getPlayer().getId(), card));
+            if (card.getEffect() != CardEffect.KEEP_JAIL_CARD) {
+                returnCard(card);
+            }
+        }
+        pendingCards = List.of();
+    }
+
+    private void setDeck(DeckType type, Deck<Card> deck) {
+        Map<DeckType, Deck<Card>> updated = new EnumMap<>(DeckType.class);
+        updated.putAll(decks);
+        updated.put(type, deck);
+        decks = Map.copyOf(updated);
+    }
+
+    private void returnCard(Card card) {
+        setDeck(card.getDeckType(), decks.get(card.getDeckType()).withBottom(card));
+        addEvent(new GameEvent.CardReturned(getPlayer().getId(), card));
+    }
+
+    @Override
+    public void receiveCardMoney(int amount) {
+        updatePlayer(getPlayer().withBalance(Math.addExact(getPlayer().getBalance(), amount)));
+        addEvent(new GameEvent.MoneyChanged(getPlayer().getId(), amount, GameEvent.MoneyReason.CARD));
+    }
+
+    @Override
+    public void payCardMoney(int amount) {
+        pendingCardPayments = amount == 0 ? List.of()
+                : List.of(new Debt(getPlayer().getId(), Optional.empty(), amount, Debt.Reason.CARD));
+        processCardPayments();
+    }
+
+    @Override
+    public void payEachByCard(int amount) {
+        String payerId = getPlayer().getId();
+        pendingCardPayments = game.getPlayers().stream().filter(player -> !player.getId().equals(payerId))
+                .map(player -> new Debt(payerId, Optional.of(player.getId()), amount, Debt.Reason.CARD)).toList();
+        processCardPayments();
+    }
+
+    @Override
+    public void collectEachByCard(int amount) {
+        String receiverId = getPlayer().getId();
+        pendingCardPayments = game.getPlayers().stream().filter(player -> !player.getId().equals(receiverId))
+                .map(player -> new Debt(player.getId(), Optional.of(receiverId), amount, Debt.Reason.CARD)).toList();
+        processCardPayments();
+    }
+
+    private void processCardPayments() {
+        while (!pendingCardPayments.isEmpty()) {
+            if (!requestPayment(pendingCardPayments.get(0))) {
+                return;
+            }
+            pendingCardPayments = List.copyOf(pendingCardPayments.subList(1, pendingCardPayments.size()));
+        }
+    }
+
+    @Override
+    public void repairByCard(int houseFee, int hotelFee) {
+        int amount = game.getProperties(getPlayer().getId()).stream().filter(Street.class::isInstance)
+                .mapToInt(property -> game.getHouseCount(property.getIndex()) * houseFee
+                        + (game.hasHotel(property.getIndex()) ? hotelFee : 0)).sum();
+        payCardMoney(amount);
+    }
+
+    @Override
+    public void advanceByCard(int index) {
+        Player player = getPlayer();
+        updatePlayer(player.withPosition(index));
+        addEvent(new GameEvent.PlayerMoved(player.getId(), player.getPosition(), index));
+        if (index <= player.getPosition()) {
+            receiveGoMoney();
+        }
+        landingPending = true;
+    }
+
+    private void receiveGoMoney() {
+        updatePlayer(getPlayer().withBalance(Math.addExact(getPlayer().getBalance(), 200)));
+        addEvent(new GameEvent.MoneyChanged(getPlayer().getId(), 200, GameEvent.MoneyReason.PASS_GO));
+    }
+
+    @Override
+    public void retreatByCard(int steps) {
+        Player player = getPlayer();
+        int destination = Math.floorMod(player.getPosition() - steps, Board.SIZE);
+        updatePlayer(player.withPosition(destination));
+        addEvent(new GameEvent.PlayerMoved(player.getId(), player.getPosition(), destination));
+        landingPending = true;
+    }
+
+    @Override
+    public void jailByCard() {
+        sendToJail(GameEvent.JailReason.CARD);
+    }
+
+    @Override
+    public void nearestRailroadByCard() {
+        cardRentMultiplier = 2;
+        advanceByCard(nearestIndex(new int[]{5, 15, 25, 35}));
+    }
+
+    @Override
+    public void nearestUtilityByCard() {
+        utilityCardRent = true;
+        advanceByCard(nearestIndex(new int[]{12, 28}));
+    }
+
+    private int nearestIndex(int[] indices) {
+        for (int index : indices) {
+            if (index > getPlayer().getPosition()) {
+                return index;
+            }
+        }
+        return indices[0];
+    }
+
+    @Override
+    public void keepJailCard(Card card) {
+        Map<DeckType, String> updated = new EnumMap<>(DeckType.class);
+        updated.putAll(jailCardHolders);
+        updated.put(card.getDeckType(), getPlayer().getId());
+        jailCardHolders = Map.copyOf(updated);
+    }
+
+    /** Применяет удержанную карточку до броска заключённого. */
+    public void useJailCard(DeckType source) {
+        if (source == null || !getPlayer().isInJail() || !getPlayer().getId().equals(jailCardHolders.get(source))) {
+            throw new InvalidCommandException("Нужна своя карточка освобождения и нахождение в тюрьме");
+        }
+        Map<DeckType, String> updated = new EnumMap<>(DeckType.class);
+        updated.putAll(jailCardHolders);
+        updated.remove(source);
+        jailCardHolders = Map.copyOf(updated);
+        returnCard(source.getJailFreeCard());
+        releaseFromJail();
+        addEvent(new GameEvent.JailCardUsed(getPlayer().getId(), source));
+    }
+
+    /** Начинает очередную обработку клетки в цепочке перемещений. */
+    public void beginCellResolution() {
+        landingPending = false;
+    }
+
+    /** Возвращает необходимость обработать клетку после перемещения карточкой. */
+    public boolean hasPendingLanding() {
+        return landingPending;
+    }
+
+    /** Завершает временные модификаторы аренды карточек. */
+    public void clearCardRent() {
+        cardRentMultiplier = 1;
+        utilityCardRent = false;
+    }
+
     public void requireNoDebt() {
         if (debt != null) {
             throw new InvalidCommandException("Сначала необходимо урегулировать долг игрока");
@@ -330,6 +556,9 @@ public final class TurnContext {
         TurnState previousState = state;
         boolean previousExtraRoll = extraRoll;
         long previousRollCount = rollCount;
+        boolean previousLandingPending = landingPending;
+        int previousRentMultiplier = cardRentMultiplier;
+        boolean previousUtilityRent = utilityCardRent;
         events.clear();
         try {
             action.accept(state);
@@ -342,9 +571,18 @@ public final class TurnContext {
             debt = before.debt().orElse(null);
             auction = before.auction().orElse(null);
             extraRoll = previousExtraRoll;
+            decks = before.decks();
+            jailCardHolders = before.jailCardHolders();
+            pendingCards = before.pendingCards();
+            pendingCardPayments = before.pendingCardPayments();
+            landingPending = previousLandingPending;
+            cardRentMultiplier = previousRentMultiplier;
+            utilityCardRent = previousUtilityRent;
             if (rollCount != previousRollCount) {
                 // Повторяем использованные броски тем же Random только при откате.
                 random.setSeed(seed);
+                DeckType.CHANCE.createDeck(random);
+                DeckType.COMMUNITY_CHEST.createDeck(random);
                 for (long roll = 0; roll < previousRollCount; roll++) {
                     random.nextInt(6);
                     random.nextInt(6);
@@ -358,7 +596,7 @@ public final class TurnContext {
 
     public GameSnapshot snapshot() {
         return new GameSnapshot(game, state.getPhase(), consecutiveDoubles, Optional.ofNullable(lastRoll),
-                Optional.ofNullable(debt), Optional.ofNullable(auction).map(Auction::getRequest), Optional.ofNullable(auction));
+                Optional.ofNullable(debt), Optional.ofNullable(auction).map(Auction::getRequest), Optional.ofNullable(auction), decks, jailCardHolders, pendingCards, pendingCardPayments);
     }
 
     public ActionResult result() {

@@ -5,6 +5,7 @@ import java.util.Objects;
 import monopoly.command.GameCommand;
 import monopoly.model.GameState;
 import monopoly.model.ColorGroup;
+import monopoly.model.DeckType;
 import monopoly.model.Player;
 import monopoly.state.TurnContext;
 
@@ -96,5 +97,10 @@ public final class GameEngine {
      */
     public ActionResult withdrawFromAuction(String playerId) {
         return context.perform(state -> state.withdrawFromAuction(context, playerId));
+    }
+
+    /** Применяет свою удержанную карточку освобождения до броска заключённого. */
+    public ActionResult useJailCard(DeckType source) {
+        return context.perform(state -> state.useJailCard(context, source));
     }
 }

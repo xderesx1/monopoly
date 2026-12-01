@@ -6,6 +6,7 @@ import java.util.Random;
 import monopoly.command.EndTurnCommand;
 import monopoly.command.BuyPropertyCommand;
 import monopoly.model.Debt;
+import monopoly.model.DeckType;
 import monopoly.command.GameCommand;
 import monopoly.command.RollDiceCommand;
 import monopoly.event.GameEvent;
@@ -33,7 +34,7 @@ class GameEngineTest {
 
     @Test
     void shouldStartWithFirstPlayerAndAwaitRoll() {
-        GameSnapshot snapshot = engine(44).getSnapshot();
+        GameSnapshot snapshot = engine(7026).getSnapshot();
         assertEquals("p1", snapshot.game().getCurrentPlayer().getId());
         assertEquals(TurnPhase.AWAITING_ROLL, snapshot.phase());
         assertEquals(0, snapshot.consecutiveDoubles());
@@ -42,7 +43,7 @@ class GameEngineTest {
 
     @Test
     void shouldRollKnownDiceAndMoveCurrentPlayerOnly() {
-        GameEngine engine = engine(44);
+        GameEngine engine = engine(7026);
         ActionResult result = engine.execute(ROLL);
         assertEquals(new DiceRoll(1, 2), result.snapshot().lastRoll().orElseThrow());
         assertEquals(3, player(engine).getPosition());
@@ -60,7 +61,7 @@ class GameEngineTest {
     }
 
     @ParameterizedTest
-    @ValueSource(longs = {0, 1, 44, 2727, 5500, -1, Long.MIN_VALUE, Long.MAX_VALUE})
+    @ValueSource(longs = {0, 1, 7026, 28398, 262887, -1, Long.MIN_VALUE, Long.MAX_VALUE})
     void shouldReproduceEventsAndSnapshotsForSameSeedAndDecisions(long seed) {
         GameEngine first = wealthyEngine(seed);
         GameEngine second = wealthyEngine(seed);
@@ -75,6 +76,8 @@ class GameEngineTest {
     void shouldUseOneContinuousRandomSequenceAcrossPlayersAndTurns() {
         GameEngine engine = wealthyEngine(1234);
         Random reference = new Random(1234);
+        DeckType.CHANCE.createDeck(reference);
+        DeckType.COMMUNITY_CHEST.createDeck(reference);
         int rolls = 0;
         for (int action = 0; action < 200; action++) {
             GameCommand command = nextCommand(engine.getSnapshot());
@@ -82,6 +85,9 @@ class GameEngineTest {
             if (command instanceof RollDiceCommand) {
                 assertEquals(new DiceRoll(reference.nextInt(6) + 1, reference.nextInt(6) + 1),
                         result.snapshot().lastRoll().orElseThrow());
+                result.events().stream().filter(GameEvent.UtilityRentRolled.class::isInstance)
+                        .map(GameEvent.UtilityRentRolled.class::cast).forEach(event ->
+                                assertEquals(new DiceRoll(reference.nextInt(6) + 1, reference.nextInt(6) + 1), event.roll()));
                 rolls++;
             }
         }
@@ -91,17 +97,18 @@ class GameEngineTest {
     @ParameterizedTest
     @CsvSource({"37,0", "38,1", "39,2"})
     void shouldPayTwoHundredForLandingOnOrPassingGo(int start, int destination) {
-        GameEngine engine = engine(new Player("p1", "Анна").withPosition(start), 44);
+        GameEngine engine = engine(new Player("p1", "Анна").withPosition(start), 7026);
         ActionResult result = engine.execute(ROLL);
         assertEquals(destination, player(engine).getPosition());
-        assertEquals(1700, player(engine).getBalance());
+        assertEquals(destination == 2 ? 1800 : 1700, player(engine).getBalance());
         assertEquals(List.of(new GameEvent.MoneyChanged("p1", 200, GameEvent.MoneyReason.PASS_GO)),
-                result.events().stream().filter(GameEvent.MoneyChanged.class::isInstance).toList());
+                result.events().stream().filter(GameEvent.MoneyChanged.class::isInstance)
+                        .map(GameEvent.MoneyChanged.class::cast).filter(event -> event.reason() == GameEvent.MoneyReason.PASS_GO).toList());
     }
 
     @Test
     void shouldNotPayForLeavingGoOrOrdinaryMovement() {
-        GameEngine engine = engine(44);
+        GameEngine engine = engine(7026);
         ActionResult result = engine.execute(ROLL);
         assertEquals(1500, player(engine).getBalance());
         assertFalse(result.events().stream().anyMatch(GameEvent.MoneyChanged.class::isInstance));
@@ -110,7 +117,7 @@ class GameEngineTest {
     @ParameterizedTest
     @CsvSource({"1,4,1300", "35,38,1400"})
     void shouldDeductTaxAndAllowTurnEnd(int start, int destination, int balance) {
-        GameEngine engine = engine(new Player("p1", "Анна").withPosition(start), 44);
+        GameEngine engine = engine(new Player("p1", "Анна").withPosition(start), 7026);
         ActionResult result = engine.execute(ROLL);
         assertEquals(destination, player(engine).getPosition());
         assertEquals(balance, player(engine).getBalance());
@@ -124,7 +131,7 @@ class GameEngineTest {
     @ParameterizedTest
     @CsvSource({"17,20", "7,10", "37,0"})
     void shouldResolveRestCellsWithoutAdditionalCharges(int start, int destination) {
-        GameEngine engine = engine(new Player("p1", "Анна").withPosition(start), 44);
+        GameEngine engine = engine(new Player("p1", "Анна").withPosition(start), 7026);
         engine.execute(ROLL);
         assertEquals(destination, player(engine).getPosition());
         assertFalse(player(engine).isInJail());
@@ -134,7 +141,7 @@ class GameEngineTest {
 
     @Test
     void shouldGiveExtraRollForDoubleAndResetCounterAfterNonDouble() {
-        GameEngine engine = engine(2727);
+        GameEngine engine = engine(28398);
         engine.execute(ROLL); // 2 + 2, налог
         assertEquals(4, player(engine).getPosition());
         assertEquals(1, engine.getSnapshot().consecutiveDoubles());
@@ -152,9 +159,9 @@ class GameEngineTest {
 
     @Test
     void shouldRollAgainFromDecisionStateAfterDouble() {
-        GameEngine engine = engine(39751);
+        GameEngine engine = engine(195023);
         engine.execute(ROLL); // 1 + 1, казна
-        assertEquals(TurnPhase.AWAITING_DECISION, engine.getSnapshot().phase());
+        assertEquals(TurnPhase.AWAITING_ROLL, engine.getSnapshot().phase());
         assertThrows(InvalidCommandException.class, () -> engine.execute(END));
         engine.execute(ROLL); // 2 + 2, улица
         assertEquals(2, engine.getSnapshot().consecutiveDoubles());
@@ -167,7 +174,7 @@ class GameEngineTest {
 
     @Test
     void shouldSendToJailOnThirdDoubleWithoutNormalMovementOrGoPayment() {
-        GameEngine engine = engine(new Player("p1", "Анна").withPosition(35), 5500);
+        GameEngine engine = engine(new Player("p1", "Анна").withPosition(35), 262887);
         engine.execute(ROLL); // 37
         buyIfOffered(engine);
         engine.execute(ROLL); // 39
@@ -187,7 +194,7 @@ class GameEngineTest {
 
     @Test
     void shouldSendToJailFromCellAndCancelExtraRoll() {
-        GameEngine engine = engine(new Player("p1", "Анна").withPosition(26), 2727);
+        GameEngine engine = engine(new Player("p1", "Анна").withPosition(26), 28398);
         ActionResult result = engine.execute(ROLL); // дубль 2 + 2, клетка 30
         assertTrue(player(engine).isInJail());
         assertEquals(10, player(engine).getPosition());
@@ -200,7 +207,7 @@ class GameEngineTest {
 
     @Test
     void shouldReleaseOnJailDoubleWithoutExtraRoll() {
-        GameEngine engine = engine(new Player("p1", "Анна").sentToJail(), 2727);
+        GameEngine engine = engine(new Player("p1", "Анна").sentToJail(), 28398);
         ActionResult result = engine.execute(ROLL);
         assertFalse(player(engine).isInJail());
         assertEquals(14, player(engine).getPosition());
@@ -213,7 +220,7 @@ class GameEngineTest {
 
     @Test
     void shouldRemainInJailAfterFailedRoll() {
-        GameEngine engine = engine(new Player("p1", "Анна").sentToJail(), 44);
+        GameEngine engine = engine(new Player("p1", "Анна").sentToJail(), 7026);
         ActionResult result = engine.execute(ROLL);
         assertTrue(player(engine).isInJail());
         assertEquals(10, player(engine).getPosition());
@@ -225,7 +232,7 @@ class GameEngineTest {
 
     @Test
     void shouldPayFineAndMoveOnThirdFailedJailAttempt() {
-        GameEngine engine = engine(new Player("p1", "Анна").sentToJail(), 81338010);
+        GameEngine engine = engine(new Player("p1", "Анна").sentToJail(), 660);
         engine.execute(ROLL); // p1, 1+2, первая попытка
         endTurn(engine);
         engine.execute(ROLL); // p2, 2+3
@@ -245,7 +252,7 @@ class GameEngineTest {
     @Test
     void shouldAdvanceAllPlayersInOrderAndWrapAround() {
         GameEngine engine = new GameEngine(List.of(new Player("a", "А"), new Player("b", "Б"),
-                new Player("c", "В")), 81338010);
+                new Player("c", "В")), 660);
         for (String id : List.of("a", "b", "c", "a", "b")) {
             assertEquals(id, player(engine).getId());
             engine.execute(ROLL);
@@ -257,7 +264,7 @@ class GameEngineTest {
 
     @Test
     void shouldRejectEndBeforeRollAndPreserveRandomSequence() {
-        GameEngine engine = engine(44);
+        GameEngine engine = engine(7026);
         GameSnapshot initial = engine.getSnapshot();
         assertThrows(InvalidCommandException.class, () -> engine.execute(END));
         assertEquals(initial, engine.getSnapshot());
@@ -267,7 +274,7 @@ class GameEngineTest {
     @ParameterizedTest
     @ValueSource(ints = {0, 1})
     void shouldRejectSecondRollAfterNonDouble(int start) {
-        GameEngine engine = engine(new Player("p1", "Анна").withPosition(start), 44);
+        GameEngine engine = engine(new Player("p1", "Анна").withPosition(start), 7026);
         engine.execute(ROLL); // start=0 → решение, start=1 → завершение
         GameSnapshot before = engine.getSnapshot();
         assertThrows(InvalidCommandException.class, () -> engine.execute(ROLL));
@@ -276,7 +283,7 @@ class GameEngineTest {
 
     @Test
     void shouldRejectRepeatedEndForNextPlayerWithoutRoll() {
-        GameEngine engine = engine(44);
+        GameEngine engine = engine(7026);
         engine.execute(ROLL);
         endTurn(engine);
         GameSnapshot before = engine.getSnapshot();
@@ -287,7 +294,7 @@ class GameEngineTest {
     @Test
     void shouldProtectOldSnapshotsInputListsAndEventLists() {
         List<Player> players = new ArrayList<>(List.of(new Player("p1", "Анна"), new Player("p2", "Борис")));
-        GameEngine engine = new GameEngine(players, 44);
+        GameEngine engine = new GameEngine(players, 7026);
         GameSnapshot initial = engine.getSnapshot();
         players.clear();
         ActionResult rolled = engine.execute(ROLL);
@@ -306,7 +313,7 @@ class GameEngineTest {
 
     @Test
     void shouldReturnEventsForCurrentActionOnly() {
-        GameEngine engine = engine(44);
+        GameEngine engine = engine(7026);
         engine.execute(ROLL);
         ActionResult ended = endTurn(engine);
         assertFalse(ended.events().stream().anyMatch(GameEvent.DiceRolled.class::isInstance));
@@ -315,7 +322,7 @@ class GameEngineTest {
 
     @Test
     void shouldExecuteNewCommandWithoutChangingDispatcher() {
-        GameEngine engine = engine(44);
+        GameEngine engine = engine(7026);
         GameCommand inspect = game -> new ActionResult(game.getSnapshot(), List.of());
         assertEquals(engine.getSnapshot(), engine.execute(inspect).snapshot());
         assertEquals(new DiceRoll(1, 2), engine.execute(ROLL).snapshot().lastRoll().orElseThrow());
@@ -323,14 +330,14 @@ class GameEngineTest {
 
     @Test
     void shouldRejectNullCommand() {
-        GameEngine engine = engine(44);
+        GameEngine engine = engine(7026);
         assertThrows(NullPointerException.class, () -> engine.execute(null));
         assertTrue(engine.getSnapshot().lastRoll().isEmpty());
     }
 
     @Test
     void shouldStopForUnpaidTaxDebtAndAllowExactPayment() {
-        GameEngine debtor = engine(new Player("p1", "Анна").withPosition(1).withBalance(100), 44);
+        GameEngine debtor = engine(new Player("p1", "Анна").withPosition(1).withBalance(100), 7026);
         debtor.execute(ROLL);
         assertEquals(100, player(debtor).getBalance());
         assertEquals(new Debt("p1", java.util.Optional.empty(), 200, Debt.Reason.TAX),
@@ -340,7 +347,7 @@ class GameEngineTest {
         assertThrows(InvalidCommandException.class, () -> debtor.execute(END));
         assertThrows(InvalidCommandException.class, () -> debtor.execute(ROLL));
         assertEquals(before, debtor.getSnapshot());
-        GameEngine solvent = engine(new Player("p1", "Анна").withPosition(1).withBalance(200), 44);
+        GameEngine solvent = engine(new Player("p1", "Анна").withPosition(1).withBalance(200), 7026);
         solvent.execute(ROLL);
         assertEquals(0, player(solvent).getBalance());
         solvent.execute(END);
@@ -350,7 +357,7 @@ class GameEngineTest {
     void shouldHoldPlayerInJailWhenMandatoryFineCannotBePaid() {
         Player prisoner = new Player("p1", "Анна").sentToJail()
                 .afterFailedJailAttempt().afterFailedJailAttempt().withBalance(49);
-        GameEngine engine = engine(prisoner, 44);
+        GameEngine engine = engine(prisoner, 7026);
         engine.execute(ROLL);
         assertTrue(player(engine).isInJail());
         assertEquals(10, player(engine).getPosition());
@@ -362,7 +369,7 @@ class GameEngineTest {
     @Test
     void resolvingStateShouldRejectPlayerCommands() {
         TurnContext context = new TurnContext(new GameState(List.of(new Player("p1", "А"),
-                new Player("p2", "Б"))), 44);
+                new Player("p2", "Б"))), 7026);
         TurnState resolving = new ResolvingCellState();
         assertThrows(InvalidCommandException.class, () -> resolving.rollDice(context));
         assertThrows(InvalidCommandException.class, () -> resolving.endTurn(context));

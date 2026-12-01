@@ -51,7 +51,7 @@ class AuctionTest {
     @ParameterizedTest
     @ValueSource(ints = {2, 3, 6})
     void shouldStartAuctionWithAllPlayersIncludingDecliner(int count) {
-        GameEngine engine = new GameEngine(players(count), 44);
+        GameEngine engine = new GameEngine(players(count), 7026);
         engine.execute(ROLL);
         GameSnapshot offered = engine.getSnapshot();
         ActionResult result = engine.execute(DECLINE);
@@ -130,7 +130,7 @@ class AuctionTest {
     @CsvSource({"0,10", "9,10", "10,11", "1499,1500"})
     void shouldRejectBidAboveAvailableCash(int balance, int amount) {
         List<Player> players = List.of(new Player("p1", "Анна"), new Player("p2", "Борис").withBalance(balance));
-        GameEngine engine = startAuction(players, 0, 44);
+        GameEngine engine = startAuction(players, 0, 7026);
         assertRejected(engine, new RaiseBidCommand("p2", amount));
         assertEquals(balance, game(engine).getPlayer("p2").getBalance());
         assertTrue(engine.getSnapshot().debt().isEmpty());
@@ -197,11 +197,11 @@ class AuctionTest {
 
     @Test
     void shouldAllowInsolventParticipantToWithdrawAndPrisonerToBid() {
-        GameEngine empty = startAuction(List.of(new Player("p1", "А"), new Player("p2", "Б").withBalance(0)), 0, 44);
+        GameEngine empty = startAuction(List.of(new Player("p1", "А"), new Player("p2", "Б").withBalance(0)), 0, 7026);
         empty.execute(new WithdrawFromAuctionCommand("p2"));
         empty.execute(new WithdrawFromAuctionCommand("p1"));
         assertTrue(game(empty).getOwner(3).isEmpty());
-        GameEngine prisoner = startAuction(List.of(new Player("p1", "А"), new Player("p2", "Б").sentToJail()), 0, 44);
+        GameEngine prisoner = startAuction(List.of(new Player("p1", "А"), new Player("p2", "Б").sentToJail()), 0, 7026);
         prisoner.execute(new RaiseBidCommand("p2", 10));
         prisoner.execute(new WithdrawFromAuctionCommand("p1"));
         assertTrue(game(prisoner).getPlayer("p2").isInJail());
@@ -211,7 +211,7 @@ class AuctionTest {
     @ParameterizedTest
     @ValueSource(ints = {3, 5, 12})
     void shouldAuctionEveryPropertyType(int index) {
-        GameEngine engine = startAuction(players(2), index - 3, 44);
+        GameEngine engine = startAuction(players(2), index - 3, 7026);
         engine.execute(new RaiseBidCommand("p2", 10));
         engine.execute(new WithdrawFromAuctionCommand("p1"));
         assertEquals("p2", game(engine).getOwner(index).orElseThrow().getId());
@@ -221,7 +221,7 @@ class AuctionTest {
 
     @Test
     void shouldResumeOriginalPlayersExtraRollAfterAuction() {
-        GameEngine engine = startAuction(players(2), 2, 2727); // 2+2 → улица 6
+        GameEngine engine = startAuction(players(2), 2, 28398); // 2+2 → улица 6
         engine.execute(new RaiseBidCommand("p2", 10));
         engine.execute(new WithdrawFromAuctionCommand("p1"));
         assertEquals("p1", current(engine).getId());
@@ -253,7 +253,7 @@ class AuctionTest {
 
     @Test
     void shouldRejectAuctionCommandsOutsideAuctionAndAfterCompletion() {
-        GameEngine before = new GameEngine(players(2), 44);
+        GameEngine before = new GameEngine(players(2), 7026);
         assertRejected(before, new RaiseBidCommand("p2", 10));
         assertRejected(before, new WithdrawFromAuctionCommand("p2"));
         before.execute(ROLL);
@@ -274,7 +274,7 @@ class AuctionTest {
                 new MortgageCommand(3), new RedeemMortgageCommand(3))) {
             assertRejected(engine, command);
         }
-        TurnContext context = new TurnContext(new GameState(players(2)), 44);
+        TurnContext context = new TurnContext(new GameState(players(2)), 7026);
         for (TurnState state : List.of(new AwaitingRollState(), new AwaitingDecisionState(), new AwaitingPurchaseState(),
                 new TurnEndState(), new DebtState(), new ResolvingCellState())) {
             List<Consumer<TurnContext>> forbidden = List.of(c -> state.raiseBid(c, "p2", 10),
@@ -288,7 +288,7 @@ class AuctionTest {
     @Test
     void shouldHandleMaximumIntegerBidWithoutOverflow() {
         GameEngine engine = startAuction(List.of(new Player("p1", "А"),
-                new Player("p2", "Б").withBalance(Integer.MAX_VALUE)), 0, 44);
+                new Player("p2", "Б").withBalance(Integer.MAX_VALUE)), 0, 7026);
         engine.execute(new RaiseBidCommand("p2", Integer.MAX_VALUE));
         assertRejected(engine, new RaiseBidCommand("p1", Integer.MAX_VALUE));
         assertRejected(engine, new RaiseBidCommand("p1", Integer.MIN_VALUE));
@@ -299,7 +299,7 @@ class AuctionTest {
 
     @Test
     void shouldOpenFreshAuctionForLaterArrivalAfterNoSale() {
-        GameEngine engine = startAuction(List.of(new Player("p1", "А"), new Player("p2", "Б").withPosition(34)), 0, 44);
+        GameEngine engine = startAuction(List.of(new Player("p1", "А"), new Player("p2", "Б").withPosition(34)), 0, 7026);
         engine.execute(new WithdrawFromAuctionCommand("p1"));
         engine.execute(new WithdrawFromAuctionCommand("p2"));
         engine.execute(END);
@@ -319,7 +319,7 @@ class AuctionTest {
         }
         game = game.withBuilding(1).withMortgage(12);
         game = game.withCurrentPlayer(game.getCurrentPlayer().withPosition(2));
-        GameEngine engine = new GameEngine(game, 44);
+        GameEngine engine = new GameEngine(game, 7026);
         engine.execute(ROLL); // дорога 5
         engine.execute(DECLINE);
         engine.execute(new RaiseBidCommand("p2", 20));
@@ -334,8 +334,8 @@ class AuctionTest {
 
     @Test
     void shouldReproduceAuctionEventsAndOutcomeForSameCommands() {
-        GameEngine first = new GameEngine(players(3), 44);
-        GameEngine second = new GameEngine(players(3), 44);
+        GameEngine first = new GameEngine(players(3), 7026);
+        GameEngine second = new GameEngine(players(3), 7026);
         List<GameCommand> commands = List.of(ROLL, DECLINE, new RaiseBidCommand("p3", 10),
                 new RaiseBidCommand("p1", 11), new WithdrawFromAuctionCommand("p2"),
                 new WithdrawFromAuctionCommand("p3"), END, ROLL);
@@ -424,7 +424,7 @@ class AuctionTest {
     }
 
     private GameEngine startAuction(int count) {
-        return startAuction(players(count), 0, 44);
+        return startAuction(players(count), 0, 7026);
     }
 
     private GameEngine startAuction(List<Player> players, int position, long seed) {

@@ -14,16 +14,19 @@ public final class ResolvingCellState implements TurnState {
 
     @Override
     public void resolveCell(TurnContext context) {
-        Cell cell = context.getCell();
-        LandingAction action = LandingAction.forType(cell.getType());
-        action.apply(context, cell);
-        context.addEvent(new GameEvent.CellResolved(context.getPlayer().getId(), cell.getIndex(), cell.getType()));
+        do {
+            context.beginCellResolution();
+            Cell cell = context.getCell();
+            LandingAction.forType(cell.getType()).apply(context, cell);
+            context.addEvent(new GameEvent.CellResolved(context.getPlayer().getId(), cell.getIndex(), cell.getType()));
+        } while (context.hasPendingLanding() && !context.hasDebt());
+        context.clearCardRent();
+        context.completeCards();
+        Cell finalCell = context.getCell();
         if (context.hasDebt()) {
             context.transitionTo(new DebtState());
-        } else if (cell instanceof PropertyCell && context.getGame().getOwner(cell.getIndex()).isEmpty()) {
+        } else if (finalCell instanceof PropertyCell && context.getGame().getOwner(finalCell.getIndex()).isEmpty()) {
             context.transitionTo(new AwaitingPurchaseState());
-        } else if (action.requiresDecision()) {
-            context.transitionTo(new AwaitingDecisionState());
         } else {
             context.finishLanding();
         }

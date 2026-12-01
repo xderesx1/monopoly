@@ -4,12 +4,19 @@ import monopoly.event.GameEvent;
 import monopoly.model.DiceRoll;
 import monopoly.model.Debt;
 import monopoly.model.Player;
+import monopoly.model.DeckType;
 
 /** Ожидает первый или дополнительный бросок и запрещает завершение хода. */
 public final class AwaitingRollState implements PropertyManagementState {
     @Override
     public TurnPhase getPhase() {
         return TurnPhase.AWAITING_ROLL;
+    }
+
+    @Override
+    public void useJailCard(TurnContext context, DeckType source) {
+        context.requireNoDebt();
+        context.useJailCard(source);
     }
 
     @Override

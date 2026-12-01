@@ -2,10 +2,16 @@ package monopoly.state;
 
 import monopoly.engine.InvalidCommandException;
 import monopoly.model.ColorGroup;
+import monopoly.model.DeckType;
 
 /** Состояние определяет, какие действия разрешены в текущей фазе хода. */
 public interface TurnState {
     TurnPhase getPhase();
+
+    /** По умолчанию запрещает применение карточки освобождения. */
+    default void useJailCard(TurnContext context, DeckType source) {
+        throw new InvalidCommandException("Карточка освобождения запрещена в фазе " + getPhase());
+    }
 
     default void rollDice(TurnContext context) {
         throw new InvalidCommandException("Бросок запрещён в фазе " + getPhase());

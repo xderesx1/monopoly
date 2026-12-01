@@ -105,6 +105,18 @@ public final class GameState {
     }
 
     /**
+     * Создаёт снимок с выбранным текущим игроком для вычисления операций другого плательщика.
+     * Исходный снимок и порядок списка игроков сохраняются.
+     * @param playerId идентификатор участника партии
+     * @return новый снимок с выбранным текущим игроком
+     * @throws IllegalArgumentException если участник не найден
+     */
+    public GameState withCurrentPlayerId(String playerId) {
+        Player player = getPlayer(playerId);
+        return new GameState(players, board, players.indexOf(player), owners, buildingLevels, mortgages);
+    }
+
+    /**
      * Находит актуальную версию игрока.
      * @param playerId идентификатор участника партии
      * @return игрок с указанным идентификатором

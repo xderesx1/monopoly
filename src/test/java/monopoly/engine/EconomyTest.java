@@ -101,7 +101,7 @@ class EconomyTest {
     void shouldKeepDoubleUntilPurchaseDecisionIsCompleted() {
         GameState game = initialGame();
         game = game.withCurrentPlayer(game.getCurrentPlayer().withPosition(2));
-        GameEngine engine = new GameEngine(game, 2727); // 2+2 → улица 6, затем 1+2
+        GameEngine engine = new GameEngine(game, 28398); // 2+2 → улица 6, затем 1+2
         engine.execute(ROLL);
         assertEquals(1, engine.getSnapshot().consecutiveDoubles());
         assertAllMovementRejected(engine);
@@ -117,7 +117,7 @@ class EconomyTest {
     void shouldPreserveDoubleWhenWaitingForAuction() {
         GameState game = initialGame();
         game = game.withCurrentPlayer(game.getCurrentPlayer().withPosition(2));
-        GameEngine engine = new GameEngine(game, 2727);
+        GameEngine engine = new GameEngine(game, 28398);
         engine.execute(ROLL);
         engine.execute(DECLINE);
         assertEquals(1, engine.getSnapshot().consecutiveDoubles());
@@ -307,7 +307,7 @@ class EconomyTest {
     void shouldRestorePreviouslyUsedRandomSequenceAfterFailedExtraRoll() {
         GameState game = ownedByFirst(6).nextPlayer();
         game = game.withCurrentPlayer(game.getCurrentPlayer().withBalance(Integer.MAX_VALUE)).nextPlayer();
-        GameEngine engine = new GameEngine(game, 39751); // 1+1, затем 2+2
+        GameEngine engine = new GameEngine(game, 195023); // 1+1, затем 2+2
         ActionResult first = engine.execute(ROLL); // казна на клетке 2
         GameSnapshot before = engine.getSnapshot();
         assertEquals(1, before.consecutiveDoubles());
@@ -323,7 +323,7 @@ class EconomyTest {
     void shouldBlockExtraRollWhileRentDebtIsUnresolved() {
         GameState game = ownedByFirst(6);
         game = game.withCurrentPlayer(game.getCurrentPlayer().withPosition(2).withBalance(5));
-        GameEngine engine = new GameEngine(game, 2727); // 2+2 → улица 6, аренда 6
+        GameEngine engine = new GameEngine(game, 28398); // 2+2 → улица 6, аренда 6
         engine.execute(ROLL);
         assertEquals(1, engine.getSnapshot().consecutiveDoubles());
         assertEquals(TurnPhase.DEBT, engine.getSnapshot().phase());
@@ -431,7 +431,7 @@ class EconomyTest {
 
     private GameEngine engineBeforeLanding(GameState game, int index) {
         GameState positioned = game.withCurrentPlayer(game.getCurrentPlayer().withPosition(Math.floorMod(index - 3, 40)));
-        return new GameEngine(positioned, 44);
+        return new GameEngine(positioned, 7026);
     }
 
     private GameEngine landOn(GameState game, int index) {

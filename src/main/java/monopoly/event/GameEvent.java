@@ -1,6 +1,8 @@
 package monopoly.event;
 
 import java.util.Optional;
+import monopoly.model.Card;
+import monopoly.model.DeckType;
 import java.util.List;
 import monopoly.model.AuctionBid;
 import monopoly.model.CellType;
@@ -20,7 +22,6 @@ public interface GameEvent {
     record ReleasedFromJail(String playerId) implements GameEvent { }
     record TurnStarted(String playerId) implements GameEvent { }
     record PhaseChanged(TurnPhase from, TurnPhase to) implements GameEvent { }
-    record RulePending(String playerId, CellType type) implements GameEvent { }
 
     record PurchaseOffered(String playerId, int propertyIndex, int price) implements GameEvent { }
     record PropertyPurchased(String playerId, int propertyIndex, int price) implements GameEvent { }
@@ -41,11 +42,22 @@ public interface GameEvent {
     /** Итог торгов. Пустая выигравшая ставка обозначает завершение без продажи. */
     record AuctionFinished(int propertyIndex, Optional<AuctionBid> winningBid) implements GameEvent { }
 
+    /** Получение верхней карточки указанным игроком. */
+    record CardDrawn(String playerId, Card card) implements GameEvent { }
+    /** Завершение эффекта карточки, включая все обязательные платежи. */
+    record CardApplied(String playerId, Card card) implements GameEvent { }
+    /** Возвращение карточки в низ исходной колоды. */
+    record CardReturned(String playerId, Card card) implements GameEvent { }
+    /** Отдельный бросок для аренды предприятия по карточке. */
+    record UtilityRentRolled(String playerId, DiceRoll roll) implements GameEvent { }
+    /** Использование удержанной карточки освобождения. */
+    record JailCardUsed(String playerId, DeckType source) implements GameEvent { }
+
     record BuildingChanged(String playerId, int streetIndex, int fromLevel, int toLevel) implements GameEvent { }
     record PropertyMortgaged(String playerId, int propertyIndex, int amount) implements GameEvent { }
     record MortgageRedeemed(String playerId, int propertyIndex, int cost) implements GameEvent { }
     record DebtSettled(Debt debt) implements GameEvent { }
 
-    enum MoneyReason { PASS_GO, TAX, JAIL_FINE, PURCHASE, RENT, BUILDING_PURCHASE, BUILDING_SALE, MORTGAGE, MORTGAGE_REDEMPTION, AUCTION_PURCHASE }
-    enum JailReason { THREE_DOUBLES, GO_TO_JAIL_CELL }
+    enum MoneyReason { PASS_GO, TAX, JAIL_FINE, PURCHASE, RENT, BUILDING_PURCHASE, BUILDING_SALE, MORTGAGE, MORTGAGE_REDEMPTION, AUCTION_PURCHASE, CARD }
+    enum JailReason { THREE_DOUBLES, GO_TO_JAIL_CELL, CARD }
 }

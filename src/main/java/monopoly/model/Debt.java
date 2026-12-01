@@ -36,6 +36,8 @@ public record Debt(String debtorId, Optional<String> creditorId, int amount, Rea
         /** Налог банку. */
         TAX,
         /** Обязательная выплата за освобождение из тюрьмы. */
-        JAIL_FINE
+        JAIL_FINE,
+        /** Обязательный платёж по карточке. */
+        CARD
     }
 }

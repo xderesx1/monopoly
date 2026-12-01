@@ -2,6 +2,7 @@ package monopoly.engine;
 
 import java.util.EnumMap;
 import java.util.Map;
+import monopoly.model.DeckType;
 import monopoly.event.GameEvent;
 import monopoly.model.Cell;
 import monopoly.model.CellType;
@@ -36,15 +37,10 @@ public enum LandingAction {
             context.handleProperty((PropertyCell) cell);
         }
     },
-    DECISION {
+    CARDS {
         @Override
         public void apply(TurnContext context, Cell cell) {
-            context.addEvent(new GameEvent.RulePending(context.getPlayer().getId(), cell.getType()));
-        }
-
-        @Override
-        public boolean requiresDecision() {
-            return true;
+            context.drawCard(cell.getType() == CellType.CHANCE ? DeckType.CHANCE : DeckType.COMMUNITY_CHEST);
         }
     };
 
@@ -56,8 +52,8 @@ public enum LandingAction {
         ACTIONS.put(CellType.STREET, PROPERTY);
         ACTIONS.put(CellType.RAILROAD, PROPERTY);
         ACTIONS.put(CellType.UTILITY, PROPERTY);
-        ACTIONS.put(CellType.CHANCE, DECISION);
-        ACTIONS.put(CellType.COMMUNITY_CHEST, DECISION);
+        ACTIONS.put(CellType.CHANCE, CARDS);
+        ACTIONS.put(CellType.COMMUNITY_CHEST, CARDS);
     }
 
     public static LandingAction forType(CellType type) {
@@ -66,7 +62,4 @@ public enum LandingAction {
 
     public abstract void apply(TurnContext context, Cell cell);
 
-    public boolean requiresDecision() {
-        return false;
-    }
 }
