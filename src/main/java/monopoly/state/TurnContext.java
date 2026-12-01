@@ -16,6 +16,7 @@ import java.util.Random;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import monopoly.model.ColorGroup;
+import monopoly.model.MortgageInheritance;
 import monopoly.engine.RentCalculator;
 import monopoly.model.Debt;
 import monopoly.model.PendingAuction;
@@ -55,6 +56,9 @@ public final class TurnContext implements CardEffectTarget {
     private boolean landingPending;
     private int cardRentMultiplier = 1;
     private boolean utilityCardRent;
+    private MortgageInheritance mortgageInheritance;
+    private List<PendingAuction> queuedBankAuctions = List.of();
+    private boolean startNextTurnAfterBankruptcy;
 
     public TurnContext(GameState initialState, long seed) {
         this.game = initialState;
@@ -62,6 +66,9 @@ public final class TurnContext implements CardEffectTarget {
         this.random = new Random(seed);
         this.decks = Map.of(DeckType.CHANCE, DeckType.CHANCE.createDeck(random),
                 DeckType.COMMUNITY_CHEST, DeckType.COMMUNITY_CHEST.createDeck(random));
+        if (game.getWinner().isPresent()) {
+            state = new GameOverState();
+        }
     }
 
     public GameState getGame() {
@@ -191,7 +198,11 @@ public final class TurnContext implements CardEffectTarget {
     public void declinePurchase() {
         PropertyCell property = requireFreeProperty();
         PendingAuction request = new PendingAuction(property.getIndex(), getPlayer().getId());
-        auction = new Auction(request, game.getPlayers().stream().map(Player::getId).toList());
+        openAuction(request);
+    }
+
+    private void openAuction(PendingAuction request) {
+        auction = new Auction(request, game.getActivePlayers().stream().map(Player::getId).toList());
         addEvent(new GameEvent.AuctionRequested(request));
         addEvent(new GameEvent.AuctionStarted(auction.getRequest(), auction.getParticipants()));
         transitionTo(new AwaitingAuctionState());
@@ -224,7 +235,8 @@ public final class TurnContext implements CardEffectTarget {
         if (!auction.isFinished()) {
             return;
         }
-        int index = auction.getRequest().propertyIndex();
+        PendingAuction request = auction.getRequest();
+        int index = request.propertyIndex();
         Optional<AuctionBid> winner = auction.getWinningBid();
         if (winner.isPresent()) {
             AuctionBid bid = winner.orElseThrow();
@@ -234,7 +246,11 @@ public final class TurnContext implements CardEffectTarget {
         }
         addEvent(new GameEvent.AuctionFinished(index, winner));
         auction = null;
-        finishLanding();
+        if (request.reason() == PendingAuction.Reason.BANKRUPTCY) {
+            resumeAfterBankruptcy();
+        } else {
+            finishLanding();
+        }
     }
 
     private PropertyCell requireFreeProperty() {
@@ -284,7 +300,10 @@ public final class TurnContext implements CardEffectTarget {
     }
 
     private String getFinancialPlayerId() {
-        return debt == null ? getPlayer().getId() : debt.debtorId();
+        if (debt != null) {
+            return debt.debtorId();
+        }
+        return mortgageInheritance == null ? getPlayer().getId() : mortgageInheritance.ownerId();
     }
 
     private GameState applyPropertyChange(Supplier<GameState> change, GameEvent.MoneyReason reason) {
@@ -314,6 +333,12 @@ public final class TurnContext implements CardEffectTarget {
         requestPayment(settled);
         debt = null;
         addEvent(new GameEvent.DebtSettled(settled));
+        if (settled.reason() == Debt.Reason.MORTGAGE_INTEREST) {
+            int index = mortgageInheritance.propertyIndices().get(0);
+            addEvent(new GameEvent.InheritedMortgageKept(settled.debtorId(), index, settled.amount()));
+            advanceInheritance();
+            return;
+        }
         if (settled.reason() == Debt.Reason.CARD) {
             pendingCardPayments = List.copyOf(pendingCardPayments.subList(1, pendingCardPayments.size()));
             processCardPayments();
@@ -396,8 +421,12 @@ public final class TurnContext implements CardEffectTarget {
     }
 
     private void returnCard(Card card) {
+        returnCard(card, getPlayer().getId());
+    }
+
+    private void returnCard(Card card, String playerId) {
         setDeck(card.getDeckType(), decks.get(card.getDeckType()).withBottom(card));
-        addEvent(new GameEvent.CardReturned(getPlayer().getId(), card));
+        addEvent(new GameEvent.CardReturned(playerId, card));
     }
 
     @Override
@@ -416,7 +445,7 @@ public final class TurnContext implements CardEffectTarget {
     @Override
     public void payEachByCard(int amount) {
         String payerId = getPlayer().getId();
-        pendingCardPayments = game.getPlayers().stream().filter(player -> !player.getId().equals(payerId))
+        pendingCardPayments = game.getActivePlayers().stream().filter(player -> !player.getId().equals(payerId))
                 .map(player -> new Debt(payerId, Optional.of(player.getId()), amount, Debt.Reason.CARD)).toList();
         processCardPayments();
     }
@@ -424,7 +453,7 @@ public final class TurnContext implements CardEffectTarget {
     @Override
     public void collectEachByCard(int amount) {
         String receiverId = getPlayer().getId();
-        pendingCardPayments = game.getPlayers().stream().filter(player -> !player.getId().equals(receiverId))
+        pendingCardPayments = game.getActivePlayers().stream().filter(player -> !player.getId().equals(receiverId))
                 .map(player -> new Debt(player.getId(), Optional.of(receiverId), amount, Debt.Reason.CARD)).toList();
         processCardPayments();
     }
@@ -535,6 +564,166 @@ public final class TurnContext implements CardEffectTarget {
         utilityCardRent = false;
     }
 
+    /** Добровольно оплачивает освобождение до броска. Недостаток наличных допускает другие способы выхода. */
+    public void payJailFine() {
+        if (!getPlayer().isInJail() || getPlayer().getBalance() < Player.JAIL_FINE) {
+            throw new InvalidCommandException("Нужно находиться в тюрьме и иметь 50 для добровольной выплаты");
+        }
+        payBank(Player.JAIL_FINE, Debt.Reason.JAIL_FINE);
+        releaseFromJail();
+    }
+
+    /** Оформляет банкротство должника, сохраняя или завершая прерванный ход. */
+    public void declareBankruptcy() {
+        if (debt == null) {
+            throw new InvalidCommandException("Банкротство требует непогашенного обязательства");
+        }
+        Debt obligation = debt;
+        String debtorId = obligation.debtorId();
+        String turnPlayerId = getPlayer().getId();
+        List<PropertyCell> properties = game.getProperties(debtorId);
+        int cash = game.getBankruptcyCash(debtorId);
+        GameState before = game;
+        game = game.withBankruptcy(obligation);
+        for (PropertyCell property : properties) {
+            if (property instanceof Street && before.getBuildingLevel(property.getIndex()) > 0) {
+                addEvent(new GameEvent.BuildingChanged(debtorId, property.getIndex(), before.getBuildingLevel(property.getIndex()), 0));
+            }
+        }
+        int buildingsValue = cash - before.getPlayer(debtorId).getBalance();
+        if (buildingsValue > 0) {
+            addEvent(new GameEvent.MoneyChanged(debtorId, buildingsValue, GameEvent.MoneyReason.BUILDING_SALE));
+        }
+        if (cash > 0) {
+            addEvent(new GameEvent.MoneyChanged(debtorId, -cash, GameEvent.MoneyReason.BANKRUPTCY));
+            obligation.creditorId().ifPresent(id -> addEvent(new GameEvent.MoneyChanged(id, cash, GameEvent.MoneyReason.BANKRUPTCY)));
+        }
+        addEvent(new GameEvent.PlayerBankrupt(obligation, cash, properties.stream().map(Cell::getIndex).toList()));
+        transferJailCards(debtorId, obligation.creditorId());
+        debt = null;
+        if (mortgageInheritance != null && mortgageInheritance.ownerId().equals(debtorId)) {
+            mortgageInheritance = null;
+        }
+        if (debtorId.equals(turnPlayerId)) {
+            startNextTurnAfterBankruptcy = true;
+            resetTurnData();
+            cancelPendingCards(turnPlayerId);
+            pendingCardPayments = List.of();
+        } else {
+            pendingCardPayments = pendingCardPayments.stream()
+                    .filter(payment -> !game.isBankrupt(payment.debtorId()))
+                    .filter(payment -> payment.creditorId().filter(game::isBankrupt).isEmpty()).toList();
+        }
+        if (obligation.creditorId().isPresent()) {
+            List<Integer> pledged = properties.stream().map(Cell::getIndex).filter(game::isMortgaged).toList();
+            if (!pledged.isEmpty()) {
+                mortgageInheritance = new MortgageInheritance(obligation.creditorId().orElseThrow(), pledged);
+            }
+        } else {
+            List<PendingAuction> updated = new ArrayList<>(queuedBankAuctions);
+            properties.forEach(property -> updated.add(new PendingAuction(property.getIndex(), debtorId, PendingAuction.Reason.BANKRUPTCY)));
+            queuedBankAuctions = List.copyOf(updated);
+        }
+        resumeAfterBankruptcy();
+    }
+
+    private void transferJailCards(String debtorId, Optional<String> creditorId) {
+        Map<DeckType, String> updated = new EnumMap<>(DeckType.class);
+        updated.putAll(jailCardHolders);
+        for (DeckType type : DeckType.values()) {
+            if (debtorId.equals(jailCardHolders.get(type))) {
+                if (creditorId.isPresent()) {
+                    updated.put(type, creditorId.orElseThrow());
+                } else {
+                    updated.remove(type);
+                    returnCard(type.getJailFreeCard(), debtorId);
+                }
+            }
+        }
+        jailCardHolders = Map.copyOf(updated);
+    }
+
+    private void cancelPendingCards(String playerId) {
+        for (int index = pendingCards.size() - 1; index >= 0; index--) {
+            Card card = pendingCards.get(index);
+            addEvent(new GameEvent.CardCancelled(playerId, card));
+            if (card.getEffect() != CardEffect.KEEP_JAIL_CARD) {
+                returnCard(card, playerId);
+            }
+        }
+        pendingCards = List.of();
+    }
+
+    /** Сохраняет полученный залог с немедленной выплатой процентов. */
+    public void keepInheritedMortgage(int index) {
+        requireInheritedProperty(index);
+        String ownerId = mortgageInheritance.ownerId();
+        int interest = ((PropertyCell) game.getBoard().getCell(index)).getMortgageInterest();
+        if (requestPayment(new Debt(ownerId, Optional.empty(), interest, Debt.Reason.MORTGAGE_INTEREST))) {
+            addEvent(new GameEvent.InheritedMortgageKept(ownerId, index, interest));
+            advanceInheritance();
+        } else {
+            transitionTo(new DebtState());
+        }
+    }
+
+    /** Выкупает полученный залог сразу по полной цене выкупа. */
+    public void redeemInheritedMortgage(int index) {
+        requireInheritedProperty(index);
+        redeemMortgage(index);
+        advanceInheritance();
+    }
+
+    private void requireInheritedProperty(int index) {
+        if (mortgageInheritance == null || mortgageInheritance.propertyIndices().get(0) != index) {
+            throw new InvalidCommandException("Нужно принять решение по первому ожидающему объекту залога");
+        }
+    }
+
+    private void advanceInheritance() {
+        List<Integer> remaining = mortgageInheritance.propertyIndices().subList(1, mortgageInheritance.propertyIndices().size());
+        mortgageInheritance = remaining.isEmpty() ? null : new MortgageInheritance(mortgageInheritance.ownerId(), remaining);
+        resumeAfterBankruptcy();
+    }
+
+    private void resumeAfterBankruptcy() {
+        if (game.getWinner().isPresent()) {
+            debt = null;
+            auction = null;
+            mortgageInheritance = null;
+            queuedBankAuctions = List.of();
+            pendingCardPayments = List.of();
+            cancelPendingCards(getPlayer().getId());
+            startNextTurnAfterBankruptcy = false;
+            resetTurnData();
+            transitionTo(new GameOverState());
+            addEvent(new GameEvent.GameFinished(game.getWinner().orElseThrow().getId()));
+            return;
+        }
+        if (mortgageInheritance != null) {
+            transitionTo(new MortgageInheritanceState());
+            return;
+        }
+        if (!queuedBankAuctions.isEmpty()) {
+            PendingAuction request = queuedBankAuctions.get(0);
+            queuedBankAuctions = List.copyOf(queuedBankAuctions.subList(1, queuedBankAuctions.size()));
+            openAuction(request);
+            return;
+        }
+        if (startNextTurnAfterBankruptcy) {
+            startNextTurnAfterBankruptcy = false;
+            startSelectedTurn();
+            return;
+        }
+        processCardPayments();
+        if (hasDebt()) {
+            transitionTo(new DebtState());
+        } else {
+            completeCards();
+            finishLanding();
+        }
+    }
+
     public void requireNoDebt() {
         if (debt != null) {
             throw new InvalidCommandException("Сначала необходимо урегулировать долг игрока");
@@ -543,9 +732,17 @@ public final class TurnContext implements CardEffectTarget {
 
     public void advancePlayer() {
         game = game.nextPlayer();
+        startSelectedTurn();
+    }
+
+    private void resetTurnData() {
         consecutiveDoubles = 0;
         extraRoll = false;
         lastRoll = null;
+    }
+
+    private void startSelectedTurn() {
+        resetTurnData();
         transitionTo(new AwaitingRollState());
         addEvent(new GameEvent.TurnStarted(getPlayer().getId()));
     }
@@ -559,6 +756,7 @@ public final class TurnContext implements CardEffectTarget {
         boolean previousLandingPending = landingPending;
         int previousRentMultiplier = cardRentMultiplier;
         boolean previousUtilityRent = utilityCardRent;
+        boolean previousStartNextTurn = startNextTurnAfterBankruptcy;
         events.clear();
         try {
             action.accept(state);
@@ -578,6 +776,9 @@ public final class TurnContext implements CardEffectTarget {
             landingPending = previousLandingPending;
             cardRentMultiplier = previousRentMultiplier;
             utilityCardRent = previousUtilityRent;
+            mortgageInheritance = before.mortgageInheritance().orElse(null);
+            queuedBankAuctions = before.queuedBankAuctions();
+            startNextTurnAfterBankruptcy = previousStartNextTurn;
             if (rollCount != previousRollCount) {
                 // Повторяем использованные броски тем же Random только при откате.
                 random.setSeed(seed);
@@ -596,7 +797,7 @@ public final class TurnContext implements CardEffectTarget {
 
     public GameSnapshot snapshot() {
         return new GameSnapshot(game, state.getPhase(), consecutiveDoubles, Optional.ofNullable(lastRoll),
-                Optional.ofNullable(debt), Optional.ofNullable(auction).map(Auction::getRequest), Optional.ofNullable(auction), decks, jailCardHolders, pendingCards, pendingCardPayments);
+                Optional.ofNullable(debt), Optional.ofNullable(auction).map(Auction::getRequest), Optional.ofNullable(auction), decks, jailCardHolders, pendingCards, pendingCardPayments, Optional.ofNullable(mortgageInheritance), queuedBankAuctions);
     }
 
     public ActionResult result() {

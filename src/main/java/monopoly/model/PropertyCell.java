@@ -63,6 +63,14 @@ public abstract class PropertyCell extends Cell {
      * @return залоговая стоимость плюс (залоговая стоимость + 9) / 10
      */
     public int getRedemptionCost() {
-        return mortgageValue + (mortgageValue + 9) / 10;
+        return mortgageValue + getMortgageInterest();
+    }
+
+    /**
+     * Вычисляет 10% залоговой стоимости с округлением вверх.
+     * @return целочисленная сумма процентов
+     */
+    public int getMortgageInterest() {
+        return (mortgageValue + 9) / 10;
     }
 }

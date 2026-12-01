@@ -4,6 +4,10 @@ package monopoly.model;
 public final class Player {
     /** Начальный баланс в денежных единицах. */
     public static final int INITIAL_BALANCE = 1500;
+    /** Максимум попыток выхода броском. */
+    public static final int MAX_JAIL_ATTEMPTS = 3;
+    /** Денежный штраф для освобождения. */
+    public static final int JAIL_FINE = 50;
 
     private final String id;
     private final String name;
@@ -107,7 +111,7 @@ public final class Player {
 
     /**
      * Возвращает число неудачных попыток выйти из тюрьмы броском.
-     * @return число от 0 до 2
+     * @return число от 0 до 3, третья неудача требует обязательной оплаты
      */
     public int getJailAttempts() {
         return jailAttempts;
@@ -124,10 +128,10 @@ public final class Player {
     /**
      * Создаёт копию после неудачной попытки выйти из тюрьмы.
      * @return новая версия заключённого
-     * @throws IllegalStateException если игрок свободен или уже исчерпал две попытки
+     * @throws IllegalStateException если игрок свободен или уже исчерпал три попытки
      */
     public Player afterFailedJailAttempt() {
-        if (!inJail || jailAttempts >= 2) {
+        if (!inJail || jailAttempts >= MAX_JAIL_ATTEMPTS) {
             throw new IllegalStateException("Нельзя добавить неудачную попытку");
         }
         return new Player(this, balance, position, true, jailAttempts + 1);

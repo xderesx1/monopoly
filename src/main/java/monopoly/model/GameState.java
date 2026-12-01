@@ -22,6 +22,7 @@ public final class GameState {
     private final Map<Integer, String> owners;
     private final Map<Integer, Integer> buildingLevels;
     private final Set<Integer> mortgages;
+    private final Set<String> bankruptPlayers;
 
     /**
      * Создаёт начальное состояние с новым классическим полем.
@@ -45,11 +46,12 @@ public final class GameState {
         this.owners = Map.of();
         this.buildingLevels = Map.of();
         this.mortgages = Set.of();
+        this.bankruptPlayers = Set.of();
     }
 
     /**
      * Возвращает неизменяемый список игроков в порядке ходов.
-     * @return неизменяемый список игроков в порядке ходов
+     * @return неизменяемый список всех участников, включая выбывших, в исходном порядке
      */
     public List<Player> getPlayers() {
         return players;
@@ -72,13 +74,14 @@ public final class GameState {
     }
 
     private GameState(List<Player> players, Board board, int currentPlayerIndex, Map<Integer, String> owners,
-                      Map<Integer, Integer> buildingLevels, Set<Integer> mortgages) {
+                      Map<Integer, Integer> buildingLevels, Set<Integer> mortgages, Set<String> bankruptPlayers) {
         this.players = List.copyOf(players);
         this.board = board;
         this.currentPlayerIndex = currentPlayerIndex;
         this.owners = Map.copyOf(owners);
         this.buildingLevels = Map.copyOf(buildingLevels);
         this.mortgages = Set.copyOf(mortgages);
+        this.bankruptPlayers = Set.copyOf(bankruptPlayers);
     }
 
     /**
@@ -93,7 +96,7 @@ public final class GameState {
         }
         List<Player> updated = new ArrayList<>(players);
         updated.set(currentPlayerIndex, player);
-        return new GameState(updated, board, currentPlayerIndex, owners, buildingLevels, mortgages);
+        return new GameState(updated, board, currentPlayerIndex, owners, buildingLevels, mortgages, bankruptPlayers);
     }
 
     /**
@@ -101,7 +104,11 @@ public final class GameState {
      * @return новый снимок партии
      */
     public GameState nextPlayer() {
-        return new GameState(players, board, (currentPlayerIndex + 1) % players.size(), owners, buildingLevels, mortgages);
+        int nextIndex = (currentPlayerIndex + 1) % players.size();
+        while (bankruptPlayers.contains(players.get(nextIndex).getId())) {
+            nextIndex = (nextIndex + 1) % players.size();
+        }
+        return new GameState(players, board, nextIndex, owners, buildingLevels, mortgages, bankruptPlayers);
     }
 
     /**
@@ -113,7 +120,10 @@ public final class GameState {
      */
     public GameState withCurrentPlayerId(String playerId) {
         Player player = getPlayer(playerId);
-        return new GameState(players, board, players.indexOf(player), owners, buildingLevels, mortgages);
+        if (isBankrupt(playerId)) {
+            throw new IllegalStateException("Выбывший игрок не может действовать");
+        }
+        return new GameState(players, board, players.indexOf(player), owners, buildingLevels, mortgages, bankruptPlayers);
     }
 
     /**
@@ -203,14 +213,14 @@ public final class GameState {
     private GameState assignProperty(int propertyIndex, String buyerId, int price) {
         requireProperty(propertyIndex);
         Player buyer = getPlayer(buyerId);
-        if (owners.containsKey(propertyIndex) || buyer.getBalance() < price) {
+        if (isBankrupt(buyerId) || owners.containsKey(propertyIndex) || buyer.getBalance() < price) {
             throw new IllegalStateException("Недвижимость занята или денег недостаточно");
         }
         List<Player> updated = players.stream().map(player -> player.getId().equals(buyerId)
                 ? buyer.withBalance(buyer.getBalance() - price) : player).toList();
         Map<Integer, String> updatedOwners = new HashMap<>(owners);
         updatedOwners.put(propertyIndex, buyerId);
-        return new GameState(updated, board, currentPlayerIndex, updatedOwners, buildingLevels, mortgages);
+        return new GameState(updated, board, currentPlayerIndex, updatedOwners, buildingLevels, mortgages, bankruptPlayers);
     }
 
     /**
@@ -237,8 +247,8 @@ public final class GameState {
      */
     public GameState transferTo(String creditorId, int amount) {
         Player creditor = getPlayer(creditorId);
-        if (creditor.getId().equals(getCurrentPlayer().getId())) {
-            throw new IllegalArgumentException("Получатель должен отличаться от плательщика");
+        if (isBankrupt(creditorId) || creditor.getId().equals(getCurrentPlayer().getId())) {
+            throw new IllegalArgumentException("Получатель должен быть другим активным игроком");
         }
         requireFunds(amount);
         int receivedBalance = Math.addExact(creditor.getBalance(), amount);
@@ -252,7 +262,7 @@ public final class GameState {
             }
             return player;
         }).toList();
-        return new GameState(updated, board, currentPlayerIndex, owners, buildingLevels, mortgages);
+        return new GameState(updated, board, currentPlayerIndex, owners, buildingLevels, mortgages, bankruptPlayers);
     }
 
     private void requireFunds(int amount) {
@@ -489,6 +499,114 @@ public final class GameState {
     private GameState withDevelopment(int balance, Map<Integer, Integer> levels, Set<Integer> pledged) {
         List<Player> updated = new ArrayList<>(players);
         updated.set(currentPlayerIndex, getCurrentPlayer().withBalance(balance));
-        return new GameState(updated, board, currentPlayerIndex, owners, levels, pledged);
+        return new GameState(updated, board, currentPlayerIndex, owners, levels, pledged, bankruptPlayers);
+    }
+
+    /**
+     * Возвращает участников, оставшихся в очереди ходов.
+     * @return неизменяемый список активных игроков в исходном порядке
+     */
+    public List<Player> getActivePlayers() {
+        return players.stream().filter(player -> !bankruptPlayers.contains(player.getId())).toList();
+    }
+
+    /**
+     * Проверяет банкротство участника.
+     * @param playerId идентификатор участника партии
+     * @return true, если участник выбыл
+     * @throws IllegalArgumentException если участник не найден
+     */
+    public boolean isBankrupt(String playerId) {
+        getPlayer(playerId);
+        return bankruptPlayers.contains(playerId);
+    }
+
+    /**
+     * Возвращает идентификаторы выбывших участников.
+     * @return неизменяемое множество ID
+     */
+    public Set<String> getBankruptPlayerIds() {
+        return bankruptPlayers;
+    }
+
+    /**
+     * Определяет единственного оставшегося игрока.
+     * @return победитель или пустой Optional, пока активных участников несколько
+     */
+    public Optional<Player> getWinner() {
+        List<Player> active = getActivePlayers();
+        return active.size() == 1 ? Optional.of(active.get(0)) : Optional.empty();
+    }
+
+    /**
+     * Вычисляет наличные конкурсной массы после продажи всех зданий за половину цены.
+     * @param playerId идентификатор участника
+     * @return наличные и выручка от зданий, без дополнительного залога
+     * @throws IllegalArgumentException если участник не найден
+     * @throws ArithmeticException если сумма не помещается в int
+     */
+    public int getBankruptcyCash(String playerId) {
+        int buildingsValue = getProperties(playerId).stream().filter(Street.class::isInstance)
+                .map(Street.class::cast).mapToInt(street -> getBuildingLevel(street.getIndex())
+                        * (street.getColorGroup().getBuildingCost() / 2)).sum();
+        return Math.addExact(getPlayer(playerId).getBalance(), buildingsValue);
+    }
+
+    /**
+     * Оформляет банкротство по неоплаченному обязательству. Все здания продаются банку,
+     * деньги и недвижимость передаются кредитору или возвращаются банку.
+     * Залоги сохраняются при передаче игроку и снимаются при возврате банку.
+     * Выбывший остаётся в истории игроков с нулевым балансом, его ход пропускается.
+     * @param obligation непогашенное обязательство активного должника
+     * @return новый согласованный снимок
+     * @throws NullPointerException если обязательство отсутствует
+     * @throws IllegalArgumentException если участники не найдены
+     * @throws IllegalStateException если участник выбыл, является последним активным или уже может оплатить долг
+     * @throws ArithmeticException если деньги конкурсной массы или кредитора не помещаются в int
+     */
+    public GameState withBankruptcy(Debt obligation) {
+        Objects.requireNonNull(obligation, "Обязательство обязательно");
+        String debtorId = obligation.debtorId();
+        Player debtor = getPlayer(debtorId);
+        if (isBankrupt(debtorId) || getActivePlayers().size() == 1 || debtor.getBalance() >= obligation.amount()) {
+            throw new IllegalStateException("Нет оснований для банкротства активного должника");
+        }
+        Optional<String> creditorId = obligation.creditorId();
+        creditorId.ifPresent(id -> {
+            if (isBankrupt(id)) {
+                throw new IllegalStateException("Кредитор должен оставаться в партии");
+            }
+        });
+        int cash = getBankruptcyCash(debtorId);
+        int creditorBalance = creditorId.map(id -> Math.addExact(getPlayer(id).getBalance(), cash)).orElse(0);
+        List<Player> updatedPlayers = players.stream().map(player -> {
+            if (player.getId().equals(debtorId)) {
+                return player.withBalance(0);
+            }
+            if (creditorId.filter(player.getId()::equals).isPresent()) {
+                return player.withBalance(creditorBalance);
+            }
+            return player;
+        }).toList();
+        Map<Integer, String> updatedOwners = new HashMap<>(owners);
+        Map<Integer, Integer> updatedLevels = new HashMap<>(buildingLevels);
+        Set<Integer> updatedMortgages = new HashSet<>(mortgages);
+        for (PropertyCell property : getProperties(debtorId)) {
+            int index = property.getIndex();
+            updatedLevels.remove(index);
+            if (creditorId.isPresent()) {
+                updatedOwners.put(index, creditorId.orElseThrow());
+            } else {
+                updatedOwners.remove(index);
+                updatedMortgages.remove(index);
+            }
+        }
+        Set<String> updatedBankrupt = new HashSet<>(bankruptPlayers);
+        updatedBankrupt.add(debtorId);
+        int nextIndex = currentPlayerIndex;
+        while (updatedBankrupt.contains(updatedPlayers.get(nextIndex).getId())) {
+            nextIndex = (nextIndex + 1) % updatedPlayers.size();
+        }
+        return new GameState(updatedPlayers, board, nextIndex, updatedOwners, updatedLevels, updatedMortgages, updatedBankrupt);
     }
 }

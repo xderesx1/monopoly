@@ -13,6 +13,21 @@ public interface TurnState {
         throw new InvalidCommandException("Карточка освобождения запрещена в фазе " + getPhase());
     }
 
+    /** Запрещает добровольный штраф вне ожидания броска заключённого. */
+    default void payJailFine(TurnContext context) {
+        throw new InvalidCommandException("Выплата за освобождение запрещена в фазе " + getPhase());
+    }
+
+    /** Запрещает банкротство без непогашенного долга. */
+    default void declareBankruptcy(TurnContext context) {
+        throw new InvalidCommandException("Банкротство запрещено в фазе " + getPhase());
+    }
+
+    /** Запрещает решение по полученному залогу вне специальной фазы. */
+    default void keepInheritedMortgage(TurnContext context, int index) {
+        throw new InvalidCommandException("Решение по полученному залогу запрещено в фазе " + getPhase());
+    }
+
     default void rollDice(TurnContext context) {
         throw new InvalidCommandException("Бросок запрещён в фазе " + getPhase());
     }

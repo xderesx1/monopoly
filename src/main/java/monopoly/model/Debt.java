@@ -38,6 +38,8 @@ public record Debt(String debtorId, Optional<String> creditorId, int amount, Rea
         /** Обязательная выплата за освобождение из тюрьмы. */
         JAIL_FINE,
         /** Обязательный платёж по карточке. */
-        CARD
+        CARD,
+        /** Обязательные проценты за полученную заложенную недвижимость. */
+        MORTGAGE_INTEREST
     }
 }

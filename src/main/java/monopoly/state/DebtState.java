@@ -10,6 +10,11 @@ public final class DebtState implements TurnState {
     }
 
     @Override
+    public void declareBankruptcy(TurnContext context) {
+        context.declareBankruptcy();
+    }
+
+    @Override
     public void sellBuilding(TurnContext context, int index) {
         context.sellBuilding(index);
     }

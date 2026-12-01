@@ -22,7 +22,7 @@ public final class Auction {
     /**
      * Открывает аукцион без ставок. Очередность ставок свободная.
      * @param request недвижимость и игрок, отказавшийся от покупки
-     * @param participants непустой список уникальных ID, включающий отказавшегося игрока
+     * @param participants непустой список уникальных ID, включающий отказавшегося игрока для торгов после отказа от покупки
      * @throws NullPointerException если заявка отсутствует
      * @throws IllegalArgumentException если список или идентификаторы недопустимы
      */
@@ -31,7 +31,8 @@ public final class Auction {
         if (participants == null || participants.isEmpty()
                 || participants.stream().anyMatch(id -> id == null || id.isBlank())
                 || new HashSet<>(participants).size() != participants.size()
-                || !participants.contains(request.declinedByPlayerId())) {
+                || (request.reason() == PendingAuction.Reason.DECLINED_PURCHASE
+                    && !participants.contains(request.declinedByPlayerId()))) {
             throw new IllegalArgumentException("Нужны уникальные участники, включая отказавшегося игрока");
         }
         this.participants = List.copyOf(participants);

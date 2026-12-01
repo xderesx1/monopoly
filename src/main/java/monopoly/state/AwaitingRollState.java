@@ -1,6 +1,7 @@
 package monopoly.state;
 
 import monopoly.event.GameEvent;
+import monopoly.engine.InvalidCommandException;
 import monopoly.model.DiceRoll;
 import monopoly.model.Debt;
 import monopoly.model.Player;
@@ -20,8 +21,16 @@ public final class AwaitingRollState implements PropertyManagementState {
     }
 
     @Override
+    public void payJailFine(TurnContext context) {
+        context.payJailFine();
+    }
+
+    @Override
     public void rollDice(TurnContext context) {
         context.requireNoDebt();
+        if (context.getPlayer().isInJail() && context.getPlayer().getJailAttempts() >= Player.MAX_JAIL_ATTEMPTS) {
+            throw new InvalidCommandException("Три попытки исчерпаны, требуется освобождение");
+        }
         DiceRoll roll = context.rollDice();
         if (context.getPlayer().isInJail()) {
             rollFromJail(context, roll);
@@ -42,14 +51,15 @@ public final class AwaitingRollState implements PropertyManagementState {
         context.setExtraRoll(false);
         context.setConsecutiveDoubles(0);
         Player player = context.getPlayer();
-        if (!roll.isDouble() && player.getJailAttempts() < 2) {
-            context.updatePlayer(player.afterFailedJailAttempt());
-            context.addEvent(new GameEvent.JailAttemptFailed(player.getId(), context.getPlayer().getJailAttempts()));
-            context.transitionTo(new TurnEndState());
-            return;
-        }
         if (!roll.isDouble()) {
-            if (!context.payBank(50, Debt.Reason.JAIL_FINE)) {
+            context.updatePlayer(player.afterFailedJailAttempt());
+            int attempts = context.getPlayer().getJailAttempts();
+            context.addEvent(new GameEvent.JailAttemptFailed(player.getId(), attempts));
+            if (attempts < Player.MAX_JAIL_ATTEMPTS) {
+                context.transitionTo(new TurnEndState());
+                return;
+            }
+            if (!context.payBank(Player.JAIL_FINE, Debt.Reason.JAIL_FINE)) {
                 context.transitionTo(new DebtState());
                 return;
             }

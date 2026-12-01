@@ -401,7 +401,9 @@ class GameEngineTest {
         Player prisoner = original.sentToJail();
         assertThrows(IllegalArgumentException.class, () -> prisoner.withPosition(11));
         Player twice = prisoner.afterFailedJailAttempt().afterFailedJailAttempt();
-        assertThrows(IllegalStateException.class, twice::afterFailedJailAttempt);
+        Player threeTimes = twice.afterFailedJailAttempt();
+        assertEquals(3, threeTimes.getJailAttempts());
+        assertThrows(IllegalStateException.class, threeTimes::afterFailedJailAttempt);
         assertEquals(0, twice.releasedFromJail().getJailAttempts());
         GameState game = new GameState(List.of(original, new Player("p2", "Борис")));
         assertThrows(IllegalArgumentException.class, () -> game.withCurrentPlayer(null));

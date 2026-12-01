@@ -53,11 +53,24 @@ public interface GameEvent {
     /** Использование удержанной карточки освобождения. */
     record JailCardUsed(String playerId, DeckType source) implements GameEvent { }
 
+    /** Выбытие должника и передача денег и объектов по непогашенному обязательству. */
+    record PlayerBankrupt(Debt obligation, int cashTransferred, List<Integer> properties) implements GameEvent {
+        public PlayerBankrupt {
+            properties = List.copyOf(properties);
+        }
+    }
+    /** Получатель сохранил залог, выплатив обязательные проценты. */
+    record InheritedMortgageKept(String playerId, int propertyIndex, int interest) implements GameEvent { }
+    /** Прерванная банкротством или завершением партии цепочка карточек. */
+    record CardCancelled(String playerId, Card card) implements GameEvent { }
+    /** Завершение партии с единственным активным игроком. */
+    record GameFinished(String winnerId) implements GameEvent { }
+
     record BuildingChanged(String playerId, int streetIndex, int fromLevel, int toLevel) implements GameEvent { }
     record PropertyMortgaged(String playerId, int propertyIndex, int amount) implements GameEvent { }
     record MortgageRedeemed(String playerId, int propertyIndex, int cost) implements GameEvent { }
     record DebtSettled(Debt debt) implements GameEvent { }
 
-    enum MoneyReason { PASS_GO, TAX, JAIL_FINE, PURCHASE, RENT, BUILDING_PURCHASE, BUILDING_SALE, MORTGAGE, MORTGAGE_REDEMPTION, AUCTION_PURCHASE, CARD }
+    enum MoneyReason { PASS_GO, TAX, JAIL_FINE, PURCHASE, RENT, BUILDING_PURCHASE, BUILDING_SALE, MORTGAGE, MORTGAGE_REDEMPTION, AUCTION_PURCHASE, CARD, MORTGAGE_INTEREST, BANKRUPTCY }
     enum JailReason { THREE_DOUBLES, GO_TO_JAIL_CELL, CARD }
 }

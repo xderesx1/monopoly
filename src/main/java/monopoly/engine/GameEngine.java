@@ -8,6 +8,7 @@ import monopoly.model.ColorGroup;
 import monopoly.model.DeckType;
 import monopoly.model.Player;
 import monopoly.state.TurnContext;
+import monopoly.state.TurnPhase;
 
 /** Движок партии. Изменяемый контекст доступен только внутренним состояниям. */
 public final class GameEngine {
@@ -25,6 +26,9 @@ public final class GameEngine {
 
     /** Передаёт выполнение объекту команды без проверки её конкретного класса. */
     public ActionResult execute(GameCommand command) {
+        if (context.getState().getPhase() == TurnPhase.GAME_OVER) {
+            throw new InvalidCommandException("Партия завершена");
+        }
         return Objects.requireNonNull(command, "Команда обязательна").execute(this);
     }
 
@@ -102,5 +106,20 @@ public final class GameEngine {
     /** Применяет свою удержанную карточку освобождения до броска заключённого. */
     public ActionResult useJailCard(DeckType source) {
         return context.perform(state -> state.useJailCard(context, source));
+    }
+
+    /** Освобождает заключённого за 50 до броска, сохраняя право на обычный бросок. */
+    public ActionResult payJailFine() {
+        return context.perform(state -> state.payJailFine(context));
+    }
+
+    /** Оформляет банкротство должника из текущего обязательства. */
+    public ActionResult declareBankruptcy() {
+        return context.perform(state -> state.declareBankruptcy(context));
+    }
+
+    /** Сохраняет полученный залог с немедленной выплатой 10% процентов банку. */
+    public ActionResult keepInheritedMortgage(int index) {
+        return context.perform(state -> state.keepInheritedMortgage(context, index));
     }
 }
