@@ -23,6 +23,16 @@ public interface TurnState {
         throw new InvalidCommandException("Отказ от покупки запрещён в фазе " + getPhase());
     }
 
+    /** По умолчанию запрещает ставки за пределами состояния аукциона. */
+    default void raiseBid(TurnContext context, String playerId, int amount) {
+        throw new InvalidCommandException("Ставка запрещена в фазе " + getPhase());
+    }
+
+    /** По умолчанию запрещает выход из аукциона за пределами его состояния. */
+    default void withdrawFromAuction(TurnContext context, String playerId) {
+        throw new InvalidCommandException("Выход из аукциона запрещён в фазе " + getPhase());
+    }
+
     default void build(TurnContext context, int index) {
         throw new InvalidCommandException("Строительство запрещено в фазе " + getPhase());
     }

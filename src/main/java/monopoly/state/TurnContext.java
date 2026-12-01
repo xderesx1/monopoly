@@ -10,6 +10,8 @@ import monopoly.model.ColorGroup;
 import monopoly.engine.RentCalculator;
 import monopoly.model.Debt;
 import monopoly.model.PendingAuction;
+import monopoly.model.Auction;
+import monopoly.model.AuctionBid;
 import monopoly.model.PropertyCell;
 import monopoly.engine.ActionResult;
 import monopoly.engine.GameSnapshot;
@@ -34,7 +36,7 @@ public final class TurnContext {
     private int consecutiveDoubles;
     private boolean extraRoll;
     private Debt debt;
-    private PendingAuction pendingAuction;
+    private Auction auction;
     private final long seed;
     private long rollCount;
 
@@ -151,9 +153,51 @@ public final class TurnContext {
 
     public void declinePurchase() {
         PropertyCell property = requireFreeProperty();
-        pendingAuction = new PendingAuction(property.getIndex(), getPlayer().getId());
-        addEvent(new GameEvent.AuctionRequested(pendingAuction));
+        PendingAuction request = new PendingAuction(property.getIndex(), getPlayer().getId());
+        auction = new Auction(request, game.getPlayers().stream().map(Player::getId).toList());
+        addEvent(new GameEvent.AuctionRequested(request));
+        addEvent(new GameEvent.AuctionStarted(auction.getRequest(), auction.getParticipants()));
         transitionTo(new AwaitingAuctionState());
+    }
+
+    /** Принимает ставку по актуальному балансу участника и проверяет завершение торгов. */
+    public void raiseBid(String playerId, int amount) {
+        try {
+            Player bidder = game.getPlayer(playerId);
+            auction = auction.withBid(playerId, amount, bidder.getBalance());
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            throw new InvalidCommandException(exception.getMessage());
+        }
+        addEvent(new GameEvent.AuctionBidRaised(auction.getRequest().propertyIndex(), auction.getHighestBid().orElseThrow()));
+        finishAuctionIfReady();
+    }
+
+    /** Фиксирует окончательный выход участника и проверяет завершение торгов. */
+    public void withdrawFromAuction(String playerId) {
+        try {
+            auction = auction.withoutParticipant(playerId);
+        } catch (IllegalArgumentException | IllegalStateException exception) {
+            throw new InvalidCommandException(exception.getMessage());
+        }
+        addEvent(new GameEvent.AuctionParticipantWithdrawn(auction.getRequest().propertyIndex(), playerId));
+        finishAuctionIfReady();
+    }
+
+    private void finishAuctionIfReady() {
+        if (!auction.isFinished()) {
+            return;
+        }
+        int index = auction.getRequest().propertyIndex();
+        Optional<AuctionBid> winner = auction.getWinningBid();
+        if (winner.isPresent()) {
+            AuctionBid bid = winner.orElseThrow();
+            game = game.withAuctionPurchase(auction);
+            addEvent(new GameEvent.MoneyChanged(bid.playerId(), -bid.amount(), GameEvent.MoneyReason.AUCTION_PURCHASE));
+            addEvent(new GameEvent.PropertyPurchased(bid.playerId(), index, bid.amount()));
+        }
+        addEvent(new GameEvent.AuctionFinished(index, winner));
+        auction = null;
+        finishLanding();
     }
 
     private PropertyCell requireFreeProperty() {
@@ -296,7 +340,7 @@ public final class TurnContext {
             lastRoll = before.lastRoll().orElse(null);
             consecutiveDoubles = before.consecutiveDoubles();
             debt = before.debt().orElse(null);
-            pendingAuction = before.pendingAuction().orElse(null);
+            auction = before.auction().orElse(null);
             extraRoll = previousExtraRoll;
             if (rollCount != previousRollCount) {
                 // Повторяем использованные броски тем же Random только при откате.
@@ -314,7 +358,7 @@ public final class TurnContext {
 
     public GameSnapshot snapshot() {
         return new GameSnapshot(game, state.getPhase(), consecutiveDoubles, Optional.ofNullable(lastRoll),
-                Optional.ofNullable(debt), Optional.ofNullable(pendingAuction));
+                Optional.ofNullable(debt), Optional.ofNullable(auction).map(Auction::getRequest), Optional.ofNullable(auction));
     }
 
     public ActionResult result() {

@@ -168,13 +168,36 @@ public final class GameState {
                 || getCurrentPlayer().getPosition() != propertyIndex) {
             throw new IllegalArgumentException("Покупать можно недвижимость на текущей клетке");
         }
-        if (owners.containsKey(propertyIndex) || getCurrentPlayer().getBalance() < property.getPrice()) {
+        return assignProperty(propertyIndex, getCurrentPlayer().getId(), property.getPrice());
+    }
+
+    /**
+     * Передаёт свободную недвижимость победителю завершённого аукциона за выигравшую ставку.
+     * Платёж и владение изменяются в одном снимке, очередь и позиции игроков сохраняются.
+     * @param auction завершённый аукцион с победителем
+     * @return новый снимок с оплатой победителем и передачей недвижимости
+     * @throws NullPointerException если аукцион отсутствует
+     * @throws IllegalArgumentException если клетка или победитель недопустимы
+     * @throws IllegalStateException если нет победителя, недвижимость занята или денег недостаточно
+     * @throws IndexOutOfBoundsException если индекс вне поля
+     */
+    public GameState withAuctionPurchase(Auction auction) {
+        Objects.requireNonNull(auction, "Аукцион обязателен");
+        AuctionBid winner = auction.getWinningBid()
+                .orElseThrow(() -> new IllegalStateException("Нет победителя завершённого аукциона"));
+        return assignProperty(auction.getRequest().propertyIndex(), winner.playerId(), winner.amount());
+    }
+
+    private GameState assignProperty(int propertyIndex, String buyerId, int price) {
+        requireProperty(propertyIndex);
+        Player buyer = getPlayer(buyerId);
+        if (owners.containsKey(propertyIndex) || buyer.getBalance() < price) {
             throw new IllegalStateException("Недвижимость занята или денег недостаточно");
         }
-        List<Player> updated = new ArrayList<>(players);
-        updated.set(currentPlayerIndex, getCurrentPlayer().withBalance(getCurrentPlayer().getBalance() - property.getPrice()));
+        List<Player> updated = players.stream().map(player -> player.getId().equals(buyerId)
+                ? buyer.withBalance(buyer.getBalance() - price) : player).toList();
         Map<Integer, String> updatedOwners = new HashMap<>(owners);
-        updatedOwners.put(propertyIndex, getCurrentPlayer().getId());
+        updatedOwners.put(propertyIndex, buyerId);
         return new GameState(updated, board, currentPlayerIndex, updatedOwners, buildingLevels, mortgages);
     }
 

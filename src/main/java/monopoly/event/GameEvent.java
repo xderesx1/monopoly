@@ -1,5 +1,8 @@
 package monopoly.event;
 
+import java.util.Optional;
+import java.util.List;
+import monopoly.model.AuctionBid;
 import monopoly.model.CellType;
 import monopoly.model.DiceRoll;
 import monopoly.model.Debt;
@@ -25,11 +28,24 @@ public interface GameEvent {
     record DebtCreated(Debt debt) implements GameEvent { }
     record AuctionRequested(PendingAuction auction) implements GameEvent { }
 
+    /** Открытые торги с основанием аукциона и всеми первоначальными участниками. */
+    record AuctionStarted(PendingAuction request, List<String> participants) implements GameEvent {
+        public AuctionStarted {
+            participants = List.copyOf(participants);
+        }
+    }
+    /** Принятая новая максимальная ставка. Деньги до завершения не списываются. */
+    record AuctionBidRaised(int propertyIndex, AuctionBid bid) implements GameEvent { }
+    /** Окончательный выход участника из текущих торгов. */
+    record AuctionParticipantWithdrawn(int propertyIndex, String playerId) implements GameEvent { }
+    /** Итог торгов. Пустая выигравшая ставка обозначает завершение без продажи. */
+    record AuctionFinished(int propertyIndex, Optional<AuctionBid> winningBid) implements GameEvent { }
+
     record BuildingChanged(String playerId, int streetIndex, int fromLevel, int toLevel) implements GameEvent { }
     record PropertyMortgaged(String playerId, int propertyIndex, int amount) implements GameEvent { }
     record MortgageRedeemed(String playerId, int propertyIndex, int cost) implements GameEvent { }
     record DebtSettled(Debt debt) implements GameEvent { }
 
-    enum MoneyReason { PASS_GO, TAX, JAIL_FINE, PURCHASE, RENT, BUILDING_PURCHASE, BUILDING_SALE, MORTGAGE, MORTGAGE_REDEMPTION }
+    enum MoneyReason { PASS_GO, TAX, JAIL_FINE, PURCHASE, RENT, BUILDING_PURCHASE, BUILDING_SALE, MORTGAGE, MORTGAGE_REDEMPTION, AUCTION_PURCHASE }
     enum JailReason { THREE_DOUBLES, GO_TO_JAIL_CELL }
 }

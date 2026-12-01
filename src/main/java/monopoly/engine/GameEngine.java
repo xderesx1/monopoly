@@ -47,7 +47,7 @@ public final class GameEngine {
         return context.perform(state -> state.buyProperty(context));
     }
 
-    /** Передаёт свободную недвижимость в ожидание аукциона после отказа от покупки. */
+    /** Открывает аукцион свободной недвижимости после отказа от покупки. */
     public ActionResult declinePurchase() {
         return context.perform(state -> state.declinePurchase(context));
     }
@@ -75,5 +75,26 @@ public final class GameEngine {
     /** Выкупает свой залог с 10% процентов, округлённых вверх. */
     public ActionResult redeemMortgage(int index) {
         return context.perform(state -> state.redeemMortgage(context, index));
+    }
+
+    /**
+     * Повышает ставку указанного участника в активном аукционе.
+     * @param playerId идентификатор участника, независимо от очереди обычных ходов
+     * @param amount полная сумма новой ставки
+     * @return снимок и события принятой ставки, включая завершение торгов при необходимости
+     * @throws InvalidCommandException если фаза, участник, сумма или баланс недопустимы
+     */
+    public ActionResult raiseBid(String playerId, int amount) {
+        return context.perform(state -> state.raiseBid(context, playerId, amount));
+    }
+
+    /**
+     * Окончательно выводит указанного участника из текущего аукциона.
+     * @param playerId идентификатор активного участника без лидирующей ставки
+     * @return снимок и события выхода, включая результат торгов при необходимости
+     * @throws InvalidCommandException если выход запрещён текущей фазой или правилами аукциона
+     */
+    public ActionResult withdrawFromAuction(String playerId) {
+        return context.perform(state -> state.withdrawFromAuction(context, playerId));
     }
 }
