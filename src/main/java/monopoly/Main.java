@@ -12,6 +12,6 @@ public class Main {
      * @param args аргументы командной строки, пока не используются
      */
     public static void main(String[] args) {
-        new ConsoleUi().run(System.out);
+        new ConsoleUi().run();
     }
 }
