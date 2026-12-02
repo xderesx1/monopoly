@@ -117,6 +117,7 @@ public final class GameState {
      * @param playerId идентификатор участника партии
      * @return новый снимок с выбранным текущим игроком
      * @throws IllegalArgumentException если участник не найден
+     * @throws IllegalStateException если участник уже выбыл
      */
     public GameState withCurrentPlayerId(String playerId) {
         Player player = getPlayer(playerId);

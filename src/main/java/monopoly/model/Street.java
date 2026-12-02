@@ -26,7 +26,7 @@ public final class Street extends PropertyCell {
     }
 
     /**
-     * Возвращает цветовая группа улицы.
+     * Возвращает цветовую группу улицы.
      * @return цветовая группа улицы
      */
     public ColorGroup getColorGroup() {

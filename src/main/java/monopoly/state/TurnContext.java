@@ -111,10 +111,6 @@ public final class TurnContext implements CardEffectTarget {
         consecutiveDoubles = count;
     }
 
-    public boolean hasExtraRoll() {
-        return extraRoll;
-    }
-
     public void setExtraRoll(boolean extraRoll) {
         this.extraRoll = extraRoll;
     }
@@ -369,8 +365,7 @@ public final class TurnContext implements CardEffectTarget {
         updatePlayer(player.withPosition(destination % Board.SIZE));
         addEvent(new GameEvent.PlayerMoved(player.getId(), player.getPosition(), getPlayer().getPosition()));
         if (destination >= Board.SIZE) {
-            updatePlayer(getPlayer().withBalance(Math.addExact(getPlayer().getBalance(), 200)));
-            addEvent(new GameEvent.MoneyChanged(player.getId(), 200, GameEvent.MoneyReason.PASS_GO));
+            receiveGoMoney();
         }
     }
 

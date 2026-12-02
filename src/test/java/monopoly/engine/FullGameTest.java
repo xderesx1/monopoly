@@ -1,6 +1,17 @@
 package monopoly.engine;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.Comparator;
 import java.util.List;
 import monopoly.command.BuildCommand;
@@ -18,6 +29,9 @@ import monopoly.command.SellAllBuildingsCommand;
 import monopoly.command.UseJailCardCommand;
 import monopoly.command.WithdrawFromAuctionCommand;
 import monopoly.event.GameEvent;
+import monopoly.model.Bank;
+import monopoly.model.Card;
+import monopoly.model.DiceRoll;
 import monopoly.model.Auction;
 import monopoly.model.AuctionBid;
 import monopoly.model.Cell;
@@ -30,15 +44,24 @@ import monopoly.model.PropertyCell;
 import monopoly.model.Street;
 import monopoly.state.TurnPhase;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@ResourceLock(Resources.SYSTEM_OUT)
+@ResourceLock(Resources.SYSTEM_ERR)
 class FullGameTest {
     @Test
-    void shouldFinishCompletePartyWithFixedSeedAndReproduceEveryEvent() {
-        List<GameEvent> first = play(7026);
-        List<GameEvent> second = play(7026);
-        assertEquals(first, second);
+    @Timeout(20)
+    void shouldFinishCompletePartyWithFixedSeedAndReproduceEveryEvent() throws Exception {
+        RunResult firstRun = playSilently(7026);
+        RunResult secondRun = playSilently(7026);
+        assertEquals(firstRun.finalState(), secondRun.finalState(), "Итоговые данные партий должны совпадать");
+        assertEquals(firstRun.actions(), secondRun.actions());
+        List<GameEvent> first = firstRun.events();
+        assertEquals(first, secondRun.events(), "Должны совпадать все события в исходном порядке");
         assertTrue(first.stream().anyMatch(GameEvent.PlayerBankrupt.class::isInstance));
         assertTrue(first.stream().anyMatch(GameEvent.CardDrawn.class::isInstance));
         assertTrue(first.stream().anyMatch(GameEvent.PropertyPurchased.class::isInstance));
@@ -47,13 +70,38 @@ class FullGameTest {
         assertTrue(first.stream().anyMatch(GameEvent.PropertyMortgaged.class::isInstance));
         assertTrue(first.stream().anyMatch(GameEvent.AuctionStarted.class::isInstance));
         assertEquals(1, first.stream().filter(GameEvent.GameFinished.class::isInstance).count());
+        Files.writeString(Path.of("target/full-game-summary.txt"),
+                "seed=7026\nactions=" + firstRun.actions() + "\nevents=" + first.size()
+                        + "\nfinalState=" + firstRun.finalState() + "\n", StandardCharsets.UTF_8);
     }
 
-    private List<GameEvent> play(long seed) {
+    private RunResult playSilently(long seed) {
+        PrintStream previousOut = System.out;
+        PrintStream previousErr = System.err;
+        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+        ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+        RunResult result;
+        try (PrintStream capturedOut = new PrintStream(stdout, true, StandardCharsets.UTF_8);
+             PrintStream capturedErr = new PrintStream(stderr, true, StandardCharsets.UTF_8)) {
+            System.setOut(capturedOut);
+            System.setErr(capturedErr);
+            result = play(seed);
+        } finally {
+            System.setOut(previousOut);
+            System.setErr(previousErr);
+        }
+        assertEquals("", stdout.toString(StandardCharsets.UTF_8), "Механика не должна писать в stdout");
+        assertEquals("", stderr.toString(StandardCharsets.UTF_8), "Механика не должна писать в stderr");
+        return result;
+    }
+
+    private RunResult play(long seed) {
         GameEngine engine = new GameEngine(List.of(new Player("p1", "Анна"), new Player("p2", "Борис"),
                 new Player("p3", "Виктор")), seed);
         List<GameEvent> transcript = new ArrayList<>();
-        for (int action = 0; action < 50000 && engine.getSnapshot().phase() != TurnPhase.GAME_OVER; action++) {
+        int actions = 0;
+        // Предел только прерывает зависший тест. Победителя определяет исключительно движок.
+        for (; actions < 50000 && engine.getSnapshot().phase() != TurnPhase.GAME_OVER; actions++) {
             GameCommand command = choose(engine.getSnapshot());
             transcript.addAll(engine.execute(command).events());
             assertConsistent(engine.getSnapshot());
@@ -67,7 +115,7 @@ class FullGameTest {
         assertTrue(engine.getSnapshot().auction().isEmpty());
         assertTrue(engine.getSnapshot().mortgageInheritance().isEmpty());
         assertTrue(engine.getSnapshot().queuedBankAuctions().isEmpty());
-        return transcript;
+        return new RunResult(finalState(engine.getSnapshot()), List.copyOf(transcript), actions);
     }
 
     // Это последовательность решений для интеграционного теста, каждый выбор зависит только от снимка.
@@ -164,8 +212,72 @@ class FullGameTest {
             debt.creditorId().ifPresent(id -> assertFalse(game.isBankrupt(id)));
         });
         snapshot.jailCardHolders().values().forEach(id -> assertFalse(game.isBankrupt(id)));
+        int houses = 0;
+        int hotels = 0;
+        for (Cell cell : game.getBoard().getCells()) {
+            if (cell instanceof Street) {
+                houses += game.getHouseCount(cell.getIndex());
+                hotels += game.hasHotel(cell.getIndex()) ? 1 : 0;
+                if (game.getBuildingLevel(cell.getIndex()) > 0) {
+                    assertTrue(game.getOwner(cell.getIndex()).isPresent());
+                    assertFalse(game.isMortgaged(cell.getIndex()));
+                }
+            }
+        }
+        assertEquals(Bank.TOTAL_HOUSES, houses + game.getBank().getAvailableHouses());
+        assertEquals(Bank.TOTAL_HOTELS, hotels + game.getBank().getAvailableHotels());
         assertTrue(game.getBank().getAvailableHouses() >= 0);
         assertTrue(game.getBank().getAvailableHotels() >= 0);
+        List<Card> cards = new ArrayList<>();
+        snapshot.decks().values().forEach(deck -> cards.addAll(deck.getCards()));
+        cards.addAll(snapshot.pendingCards());
+        snapshot.jailCardHolders().keySet().forEach(type -> cards.add(type.getJailFreeCard()));
+        assertEquals(Card.values().length, cards.size(), "Карточки не должны теряться или дублироваться");
+        assertEquals(Set.of(Card.values()), new HashSet<>(cards));
+        for (Player player : game.getPlayers()) {
+            assertTrue(player.getPosition() >= 0 && player.getPosition() < game.getBoard().getCells().size());
+            if (player.isInJail()) {
+                assertEquals(10, player.getPosition());
+            }
+            if (game.isBankrupt(player.getId())) {
+                assertEquals(0, player.getBalance());
+                assertTrue(game.getProperties(player.getId()).isEmpty());
+            }
+        }
         snapshot.auction().ifPresent(auction -> auction.getParticipants().forEach(id -> assertFalse(game.isBankrupt(id))));
     }
+
+    // Сравниваем значения, а не идентичность объектов Player и GameState двух движков.
+    private FinalState finalState(GameSnapshot snapshot) {
+        GameState game = snapshot.game();
+        List<PlayerData> players = game.getPlayers().stream().map(player -> new PlayerData(player.getId(),
+                player.getName(), player.getBalance(), player.getPosition(), player.isInJail(), player.getJailAttempts())).toList();
+        Map<Integer, String> owners = new HashMap<>();
+        Map<Integer, Integer> buildings = new HashMap<>();
+        Set<Integer> mortgages = new HashSet<>();
+        for (Cell cell : game.getBoard().getCells()) {
+            int index = cell.getIndex();
+            game.getOwner(index).ifPresent(owner -> owners.put(index, owner.getId()));
+            if (cell instanceof PropertyCell && game.isMortgaged(index)) {
+                mortgages.add(index);
+            }
+            if (cell instanceof Street) {
+                buildings.put(index, game.getBuildingLevel(index));
+            }
+        }
+        Map<DeckType, List<Card>> decks = new EnumMap<>(DeckType.class);
+        snapshot.decks().forEach((type, deck) -> decks.put(type, deck.getCards()));
+        return new FinalState(players, game.getCurrentPlayer().getId(), Map.copyOf(owners), Map.copyOf(buildings),
+                Set.copyOf(mortgages), game.getBankruptPlayerIds(), Map.copyOf(decks), snapshot.jailCardHolders(),
+                snapshot.phase(), snapshot.consecutiveDoubles(), snapshot.lastRoll());
+    }
+
+    private record RunResult(FinalState finalState, List<GameEvent> events, int actions) { }
+
+    private record PlayerData(String id, String name, int balance, int position, boolean inJail, int jailAttempts) { }
+
+    private record FinalState(List<PlayerData> players, String currentPlayerId, Map<Integer, String> owners,
+                              Map<Integer, Integer> buildings, Set<Integer> mortgages, Set<String> bankruptPlayers,
+                              Map<DeckType, List<Card>> decks, Map<DeckType, String> jailCardHolders,
+                              TurnPhase phase, int consecutiveDoubles, Optional<DiceRoll> lastRoll) { }
 }

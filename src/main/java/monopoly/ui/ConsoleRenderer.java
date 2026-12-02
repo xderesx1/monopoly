@@ -8,6 +8,7 @@ import java.util.function.BiFunction;
 import monopoly.engine.GameSnapshot;
 import monopoly.event.GameEvent;
 import monopoly.model.GameState;
+import monopoly.model.DeckType;
 import monopoly.model.Player;
 import monopoly.model.PropertyCell;
 import monopoly.model.Street;
@@ -97,11 +98,11 @@ final class ConsoleRenderer {
                 output.println("  " + ConsoleText.cell(property) + details + (game.isMortgaged(property.getIndex()) ? ", В ЗАЛОГЕ" : "")
                         + ", цена " + property.getPrice() + ", залог " + property.getMortgageValue() + ", выкуп " + property.getRedemptionCost());
             }
-            snapshot.jailCardHolders().forEach((source, holder) -> {
-                if (holder.equals(id)) {
+            for (DeckType source : DeckType.values()) {
+                if (id.equals(snapshot.jailCardHolders().get(source))) {
                     output.println("  Карточка освобождения — " + ConsoleText.deck(source));
                 }
-            });
+            }
         }
     }
 

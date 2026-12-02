@@ -20,7 +20,7 @@ public final class TaxCell extends Cell {
     }
 
     /**
-     * Возвращает сумма налога.
+     * Возвращает сумму налога.
      * @return сумма налога
      */
     public int getAmount() {

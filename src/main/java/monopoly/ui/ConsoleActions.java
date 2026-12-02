@@ -59,12 +59,8 @@ final class ConsoleActions {
                 }
             }
         }
-        if (phase == TurnPhase.TURN_END
-                || (phase == TurnPhase.AWAITING_DECISION && snapshot.consecutiveDoubles() == 0)) {
+        if (phase == TurnPhase.TURN_END) {
             add(groups, "Завершить ход", new EndTurnCommand());
-        }
-        if (phase == TurnPhase.AWAITING_DECISION && snapshot.consecutiveDoubles() > 0) {
-            add(groups, "Дополнительный бросок", new RollDiceCommand());
         }
         if (phase == TurnPhase.AWAITING_PURCHASE) {
             PropertyCell property = (PropertyCell) game.getBoard().getCell(player.getPosition());
@@ -90,7 +86,7 @@ final class ConsoleActions {
                         new RedeemMortgageCommand(index));
             }
         }
-        boolean management = phase == TurnPhase.AWAITING_ROLL || phase == TurnPhase.AWAITING_DECISION
+        boolean management = phase == TurnPhase.AWAITING_ROLL
                 || phase == TurnPhase.AWAITING_PURCHASE || phase == TurnPhase.TURN_END;
         if (management || phase == TurnPhase.DEBT || phase == TurnPhase.MORTGAGE_INHERITANCE) {
             propertyGroups(snapshot, groups, management);

@@ -14,7 +14,6 @@ import monopoly.model.CellType;
 import monopoly.model.DiceRoll;
 import monopoly.model.GameState;
 import monopoly.model.Player;
-import monopoly.state.AwaitingDecisionState;
 import monopoly.state.AwaitingRollState;
 import monopoly.state.ResolvingCellState;
 import monopoly.state.TurnContext;
@@ -373,7 +372,7 @@ class GameEngineTest {
         TurnState resolving = new ResolvingCellState();
         assertThrows(InvalidCommandException.class, () -> resolving.rollDice(context));
         assertThrows(InvalidCommandException.class, () -> resolving.endTurn(context));
-        for (TurnState state : List.of(new AwaitingRollState(), new AwaitingDecisionState(), new TurnEndState())) {
+        for (TurnState state : List.of(new AwaitingRollState(), new TurnEndState())) {
             assertThrows(InvalidCommandException.class, () -> state.resolveCell(context));
         }
     }
@@ -415,8 +414,7 @@ class GameEngineTest {
         if (snapshot.phase() == TurnPhase.AWAITING_PURCHASE) {
             return new BuyPropertyCommand();
         }
-        if (snapshot.phase() == TurnPhase.AWAITING_ROLL
-                || (snapshot.phase() == TurnPhase.AWAITING_DECISION && snapshot.consecutiveDoubles() > 0)) {
+        if (snapshot.phase() == TurnPhase.AWAITING_ROLL) {
             return ROLL;
         }
         return END;

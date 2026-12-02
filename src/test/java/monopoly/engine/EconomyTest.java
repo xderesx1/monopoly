@@ -76,7 +76,7 @@ class EconomyTest {
     }
 
     @Test
-    void shouldRequestAuctionAndKeepMoneyAndPropertyUntilStageSix() {
+    void shouldStartAuctionWithoutChangingMoneyOrOwnership() {
         GameEngine engine = landOn(initialGame(), 3);
         ActionResult result = engine.execute(DECLINE);
         PendingAuction pending = new PendingAuction(3, "owner");

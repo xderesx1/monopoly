@@ -53,7 +53,6 @@ final class ConsoleText {
         return switch (phase) {
             case AWAITING_ROLL -> "Ожидание броска";
             case RESOLVING_CELL -> "Обработка клетки";
-            case AWAITING_DECISION -> "Принятие решения";
             case TURN_END -> "Завершение хода";
             case AWAITING_PURCHASE -> "Решение о покупке";
             case AWAITING_AUCTION -> "Аукцион";

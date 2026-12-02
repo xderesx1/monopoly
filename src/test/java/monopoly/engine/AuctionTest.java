@@ -26,7 +26,6 @@ import monopoly.model.DiceRoll;
 import monopoly.model.GameState;
 import monopoly.model.PendingAuction;
 import monopoly.model.Player;
-import monopoly.state.AwaitingDecisionState;
 import monopoly.state.AwaitingPurchaseState;
 import monopoly.state.AwaitingRollState;
 import monopoly.state.DebtState;
@@ -275,7 +274,7 @@ class AuctionTest {
             assertRejected(engine, command);
         }
         TurnContext context = new TurnContext(new GameState(players(2)), 7026);
-        for (TurnState state : List.of(new AwaitingRollState(), new AwaitingDecisionState(), new AwaitingPurchaseState(),
+        for (TurnState state : List.of(new AwaitingRollState(), new AwaitingPurchaseState(),
                 new TurnEndState(), new DebtState(), new ResolvingCellState())) {
             List<Consumer<TurnContext>> forbidden = List.of(c -> state.raiseBid(c, "p2", 10),
                     c -> state.withdrawFromAuction(c, "p2"));
