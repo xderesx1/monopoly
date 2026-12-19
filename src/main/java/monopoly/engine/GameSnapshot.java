@@ -1,17 +1,17 @@
 package monopoly.engine;
 
-import java.util.Optional;
 import java.util.List;
 import java.util.Map;
-import monopoly.model.Card;
-import monopoly.model.MortgageInheritance;
-import monopoly.model.Deck;
-import monopoly.model.DeckType;
+import java.util.Optional;
 import monopoly.model.DiceRoll;
 import monopoly.model.GameState;
-import monopoly.model.Debt;
-import monopoly.model.PendingAuction;
-import monopoly.model.Auction;
+import monopoly.model.auction.Auction;
+import monopoly.model.auction.PendingAuction;
+import monopoly.model.card.Card;
+import monopoly.model.card.Deck;
+import monopoly.model.card.DeckType;
+import monopoly.model.finance.Debt;
+import monopoly.model.finance.MortgageInheritance;
 import monopoly.state.TurnPhase;
 
 /** Неизменяемый снимок модели, фазы и данных текущего хода. */

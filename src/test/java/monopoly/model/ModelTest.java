@@ -1,5 +1,15 @@
 package monopoly.model;
 
+import monopoly.model.board.Board;
+import monopoly.model.board.Cell;
+import monopoly.model.board.CellType;
+import monopoly.model.board.SpecialCell;
+import monopoly.model.board.TaxCell;
+import monopoly.model.property.ColorGroup;
+import monopoly.model.property.PropertyCell;
+import monopoly.model.property.Railroad;
+import monopoly.model.property.Street;
+import monopoly.model.property.Utility;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

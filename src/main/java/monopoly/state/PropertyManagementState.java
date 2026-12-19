@@ -1,6 +1,6 @@
 package monopoly.state;
 
-import monopoly.model.ColorGroup;
+import monopoly.model.property.ColorGroup;
 
 /** Общие разрешения управления своим имуществом в устойчивых фазах хода. */
 public interface PropertyManagementState extends TurnState {

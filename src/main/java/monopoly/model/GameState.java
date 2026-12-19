@@ -1,13 +1,20 @@
 package monopoly.model;
 
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.List;
 import java.util.Set;
+import monopoly.model.auction.Auction;
+import monopoly.model.auction.AuctionBid;
+import monopoly.model.board.Board;
+import monopoly.model.finance.Debt;
+import monopoly.model.property.ColorGroup;
+import monopoly.model.property.PropertyCell;
+import monopoly.model.property.Street;
 
 /** Неизменяемый снимок данных партии. Порядок игроков совпадает с порядком входного списка. */
 public final class GameState {

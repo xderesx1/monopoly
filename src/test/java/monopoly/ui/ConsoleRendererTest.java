@@ -10,13 +10,13 @@ import java.util.Optional;
 import monopoly.engine.GameEngine;
 import monopoly.engine.GameSnapshot;
 import monopoly.event.GameEvent;
-import monopoly.model.Card;
-import monopoly.model.Debt;
-import monopoly.model.DeckType;
 import monopoly.model.DiceRoll;
 import monopoly.model.GameState;
-import monopoly.model.MortgageInheritance;
 import monopoly.model.Player;
+import monopoly.model.card.Card;
+import monopoly.model.card.DeckType;
+import monopoly.model.finance.Debt;
+import monopoly.model.finance.MortgageInheritance;
 import monopoly.state.TurnPhase;
 import org.junit.jupiter.api.Test;
 

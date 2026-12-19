@@ -4,9 +4,9 @@ import java.util.List;
 import java.util.Objects;
 import monopoly.command.GameCommand;
 import monopoly.model.GameState;
-import monopoly.model.ColorGroup;
-import monopoly.model.DeckType;
 import monopoly.model.Player;
+import monopoly.model.card.DeckType;
+import monopoly.model.property.ColorGroup;
 import monopoly.state.TurnContext;
 import monopoly.state.TurnPhase;
 

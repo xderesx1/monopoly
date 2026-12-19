@@ -1,14 +1,14 @@
 package monopoly.event;
 
-import java.util.Optional;
-import monopoly.model.Card;
-import monopoly.model.DeckType;
 import java.util.List;
-import monopoly.model.AuctionBid;
-import monopoly.model.CellType;
+import java.util.Optional;
 import monopoly.model.DiceRoll;
-import monopoly.model.Debt;
-import monopoly.model.PendingAuction;
+import monopoly.model.auction.AuctionBid;
+import monopoly.model.auction.PendingAuction;
+import monopoly.model.board.CellType;
+import monopoly.model.card.Card;
+import monopoly.model.card.DeckType;
+import monopoly.model.finance.Debt;
 import monopoly.state.TurnPhase;
 
 /** Неизменяемые факты, которые интерфейс может отображать после действия. */

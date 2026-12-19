@@ -2,13 +2,13 @@ package monopoly.engine;
 
 import java.util.EnumMap;
 import java.util.Map;
-import monopoly.model.DeckType;
 import monopoly.event.GameEvent;
-import monopoly.model.Cell;
-import monopoly.model.CellType;
-import monopoly.model.TaxCell;
-import monopoly.model.PropertyCell;
-import monopoly.model.Debt;
+import monopoly.model.board.Cell;
+import monopoly.model.board.CellType;
+import monopoly.model.board.TaxCell;
+import monopoly.model.card.DeckType;
+import monopoly.model.finance.Debt;
+import monopoly.model.property.PropertyCell;
 import monopoly.state.TurnContext;
 
 /** Обработчики клеток с поведением в константах перечисления. */

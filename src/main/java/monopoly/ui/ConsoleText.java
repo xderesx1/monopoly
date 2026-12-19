@@ -1,13 +1,13 @@
 package monopoly.ui;
 
-import monopoly.model.Card;
-import monopoly.model.Cell;
-import monopoly.model.ColorGroup;
-import monopoly.model.DeckType;
-import monopoly.model.Debt;
 import monopoly.model.GameState;
 import monopoly.model.Player;
-import monopoly.model.TaxCell;
+import monopoly.model.board.Cell;
+import monopoly.model.board.TaxCell;
+import monopoly.model.card.Card;
+import monopoly.model.card.DeckType;
+import monopoly.model.finance.Debt;
+import monopoly.model.property.ColorGroup;
 import monopoly.state.TurnPhase;
 
 /** Русские подписи для данных модели. */

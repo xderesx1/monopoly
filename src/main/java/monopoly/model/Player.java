@@ -1,5 +1,7 @@
 package monopoly.model;
 
+import monopoly.model.board.Board;
+
 /** Игрок с начальным балансом и позицией на старте. */
 public final class Player {
     /** Начальный баланс в денежных единицах. */

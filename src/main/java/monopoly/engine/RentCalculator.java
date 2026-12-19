@@ -5,10 +5,10 @@ import java.util.Objects;
 import monopoly.model.DiceRoll;
 import monopoly.model.GameState;
 import monopoly.model.Player;
-import monopoly.model.PropertyCell;
-import monopoly.model.Railroad;
-import monopoly.model.Street;
-import monopoly.model.Utility;
+import monopoly.model.property.PropertyCell;
+import monopoly.model.property.Railroad;
+import monopoly.model.property.Street;
+import monopoly.model.property.Utility;
 
 /** Расчёт аренды по снимку владения без изменения партии и генерации случайных чисел. */
 public final class RentCalculator {

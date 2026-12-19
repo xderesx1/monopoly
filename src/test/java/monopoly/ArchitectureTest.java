@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.regex.Pattern;
 import javax.xml.parsers.DocumentBuilderFactory;
 import monopoly.engine.GameEngine;
-import monopoly.model.Debt;
 import monopoly.model.Player;
-import monopoly.model.PropertyCell;
-import monopoly.model.TaxCell;
+import monopoly.model.board.TaxCell;
+import monopoly.model.finance.Debt;
+import monopoly.model.property.PropertyCell;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Element;
 

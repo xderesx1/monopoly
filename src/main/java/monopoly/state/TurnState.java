@@ -1,8 +1,8 @@
 package monopoly.state;
 
 import monopoly.engine.InvalidCommandException;
-import monopoly.model.ColorGroup;
-import monopoly.model.DeckType;
+import monopoly.model.card.DeckType;
+import monopoly.model.property.ColorGroup;
 
 /** Состояние определяет, какие действия разрешены в текущей фазе хода. */
 public interface TurnState {

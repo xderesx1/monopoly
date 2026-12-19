@@ -8,10 +8,10 @@ import java.util.function.BiFunction;
 import monopoly.engine.GameSnapshot;
 import monopoly.event.GameEvent;
 import monopoly.model.GameState;
-import monopoly.model.DeckType;
 import monopoly.model.Player;
-import monopoly.model.PropertyCell;
-import monopoly.model.Street;
+import monopoly.model.card.DeckType;
+import monopoly.model.property.PropertyCell;
+import monopoly.model.property.Street;
 
 /** Отображает снимки и факты игры, не выполняя игровых действий. */
 final class ConsoleRenderer {
