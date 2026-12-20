@@ -6,6 +6,7 @@ import monopoly.command.finance.DeclareBankruptcyCommand;
 import monopoly.command.finance.KeepInheritedMortgageCommand;
 import monopoly.command.finance.MortgageCommand;
 import monopoly.command.finance.RedeemMortgageCommand;
+import monopoly.command.property.BuildCommand;
 import monopoly.command.property.SellAllBuildingsCommand;
 import monopoly.command.turn.EndTurnCommand;
 import monopoly.command.turn.RollDiceCommand;
@@ -17,9 +18,13 @@ import monopoly.model.card.DeckType;
 import monopoly.model.finance.MortgageInheritance;
 import monopoly.model.property.ColorGroup;
 import monopoly.model.property.PropertyCell;
+import monopoly.model.property.Street;
 
 /** Общие решения, которые не зависят от правил покупки и торга. */
 final class CommonBotDecisions {
+    private static final int BUILDING_RESERVE = 200;
+    private static final int REDEMPTION_RESERVE = 300;
+
     private CommonBotDecisions() {
     }
 
@@ -52,7 +57,34 @@ final class CommonBotDecisions {
                 }
             }
         }
-        // В тюрьме без карточки сначала пробуем дубль. Третью попытку обрабатывает движок.
+        return investOrRoll(snapshot.game(), player);
+    }
+
+    private static GameCommand investOrRoll(GameState game, Player player) {
+        int balance = player.getBalance();
+        for (PropertyCell property : game.getProperties(player.getId())) {
+            if (game.isMortgaged(property.getIndex()) && balance - REDEMPTION_RESERVE >= property.getRedemptionCost()) {
+                return new RedeemMortgageCommand(property.getIndex());
+            }
+        }
+        for (ColorGroup color : ColorGroup.values()) {
+            if (balance - BUILDING_RESERVE < color.getBuildingCost() || !game.hasMonopoly(player.getId(), color)) {
+                continue;
+            }
+            var streets = game.getStreets(color);
+            if (streets.stream().anyMatch(street -> game.isMortgaged(street.getIndex()))) {
+                continue;
+            }
+            Street street = streets.stream()
+                    .min(Comparator.comparingInt(cell -> game.getBuildingLevel(cell.getIndex())))
+                    .orElseThrow();
+            int level = game.getBuildingLevel(street.getIndex());
+            if ((level < 4 && game.getBank().getAvailableHouses() > 0)
+                    || (level == 4 && game.getBank().getAvailableHotels() > 0)) {
+                return new BuildCommand(street.getIndex());
+            }
+        }
+        // Если игрок в тюрьме без карточки, бросок служит попыткой выбросить дубль.
         return new RollDiceCommand();
     }
 
