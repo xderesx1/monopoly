@@ -1,0 +1,7 @@
+{
+  "games": 1000,
+  "seed": 7026,
+  "strategies": ["CAUTIOUS", "AGGRESSIVE"],
+  "commandLimit": 50000,
+  "workers": 1
+}

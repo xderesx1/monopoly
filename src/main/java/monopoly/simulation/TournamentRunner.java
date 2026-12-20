@@ -24,18 +24,24 @@ public final class TournamentRunner {
      * @throws IllegalArgumentException если число партий или лимит неположительны
      */
     public TournamentReport run(int gameCount, long baseSeed, int commandLimit) {
-        if (gameCount <= 0 || commandLimit <= 0) {
-            throw new IllegalArgumentException("Число партий и лимит команд должны быть положительными");
-        }
+        return run(TournamentConfig.standard(gameCount, baseSeed, commandLimit));
+    }
+
+    /**
+     * Проводит серию партий последовательно по указанным настройкам.
+     * @param config параметры турнира и порядок стратегий первой партии
+     * @return сводка турнира
+     */
+    public TournamentReport run(TournamentConfig config) {
         SimulationRunner runner = new SimulationRunner();
         List<TournamentReport.GameSummary> summaries = new ArrayList<>();
-        for (int index = 0; index < gameCount; index++) {
-            PurchaseStrategy first = index % 2 == 0 ? PurchaseStrategy.CAUTIOUS : PurchaseStrategy.AGGRESSIVE;
-            PurchaseStrategy second = index % 2 == 0 ? PurchaseStrategy.AGGRESSIVE : PurchaseStrategy.CAUTIOUS;
+        for (int index = 0; index < config.games(); index++) {
+            PurchaseStrategy first = config.strategies().get(index % 2);
+            PurchaseStrategy second = config.strategies().get(1 - index % 2);
             Map<String, PurchaseStrategy> strategies = Map.of(FIRST_PLAYER, first, SECOND_PLAYER, second);
             SimulationResult result = runner.run(
                     List.of(new Player(FIRST_PLAYER, first.name()), new Player(SECOND_PLAYER, second.name())),
-                    strategies, baseSeed + index, commandLimit);
+                    strategies, config.seed() + index, config.commandLimit());
             summaries.add(summarize(result, strategies));
         }
         return TournamentReport.aggregate(summaries);
