@@ -22,11 +22,12 @@ class ArchitectureTest {
 
     @Test
     void shouldKeepConsoleAndUiDependenciesOutsideMechanics() throws Exception {
-        Pattern console = Pattern.compile("System\\s*\\.\\s*(in|out|err)\\b|\\bScanner\\b|import\\s+java\\.io\\.");
+        Pattern uiDependencies = Pattern.compile(
+                "System\\s*\\.\\s*(in|out|err)\\b|\\bScanner\\b|(?:java\\.(?:io|awt)|javax\\.swing)\\.");
         for (Path path : sources()) {
             String code = Files.readString(path);
             if (!Pattern.compile("(?m)^package monopoly\\.ui;").matcher(code).find()) {
-                assertFalse(console.matcher(code).find(), path.toString());
+                assertFalse(uiDependencies.matcher(code).find(), path.toString());
                 if (!path.getFileName().toString().equals("Main.java")) {
                     assertFalse(code.contains("monopoly.ui"), path.toString());
                 }
@@ -78,7 +79,8 @@ class ArchitectureTest {
         for (Path path : sources()) {
             imports.matcher(Files.readString(path)).results().forEach(result -> {
                 String imported = result.group(1);
-                assertTrue(imported.startsWith("java.") || imported.startsWith("monopoly."), imported);
+                assertTrue(imported.startsWith("java.") || imported.startsWith("monopoly.")
+                        || imported.startsWith("javax.swing."), imported);
             });
         }
         var document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(Path.of("pom.xml").toFile());

@@ -40,6 +40,10 @@ final class ConsoleActions {
     }
 
     List<Group> available(GameSnapshot snapshot) {
+        return available(snapshot, null);
+    }
+
+    List<Group> available(GameSnapshot snapshot, String auctionActor) {
         List<Group> groups = new ArrayList<>();
         GameState game = snapshot.game();
         Player player = game.getCurrentPlayer();
@@ -70,7 +74,7 @@ final class ConsoleActions {
             add(groups, "Отказаться от покупки и открыть аукцион", new DeclinePurchaseCommand());
         }
         if (phase == TurnPhase.AWAITING_AUCTION) {
-            auctionGroups(snapshot, groups);
+            auctionGroups(snapshot, groups, auctionActor);
         }
         if (phase == TurnPhase.DEBT) {
             add(groups, "Объявить банкротство должника", new DeclareBankruptcyCommand());
@@ -102,13 +106,16 @@ final class ConsoleActions {
                 .orElse(snapshot.game().getCurrentPlayer().getId());
     }
 
-    private void auctionGroups(GameSnapshot snapshot, List<Group> groups) {
+    private void auctionGroups(GameSnapshot snapshot, List<Group> groups, String actor) {
         Auction auction = snapshot.auction().orElseThrow();
         GameState game = snapshot.game();
         long minimum = auction.getHighestBid().map(bid -> (long) bid.amount() + 1).orElse((long) Auction.MINIMUM_OPENING_BID);
         List<Choice> bids = new ArrayList<>();
         List<Choice> exits = new ArrayList<>();
         for (String id : auction.getActiveParticipants()) {
+            if (actor != null && !actor.equals(id)) {
+                continue;
+            }
             Player bidder = game.getPlayer(id);
             if (minimum <= bidder.getBalance()) {
                 bids.add(new Choice(ConsoleText.player(game, id) + ", от " + minimum + " до " + bidder.getBalance(),

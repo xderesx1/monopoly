@@ -3,6 +3,8 @@ package monopoly.simulation;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import monopoly.bot.PurchaseStrategy;
+import monopoly.simulation.TournamentRun.GameResult;
 import org.junit.jupiter.api.Test;
 
 import static monopoly.bot.PurchaseStrategy.AGGRESSIVE;
@@ -13,10 +15,10 @@ class TournamentReportTest {
     @Test
     void shouldAggregateOnlyCompletedGamesAndRankPaidRent() {
         TournamentReport report = TournamentReport.aggregate(List.of(
-                new TournamentReport.GameSummary(Optional.of(CAUTIOUS), 10, Map.of(1, 50L, 3, 80L)),
-                new TournamentReport.GameSummary(Optional.of(AGGRESSIVE), 20, Map.of(1, 30L, 6, 90L)),
-                new TournamentReport.GameSummary(Optional.of(AGGRESSIVE), 30, Map.of(6, 10L)),
-                new TournamentReport.GameSummary(Optional.empty(), 1000, Map.of(39, 1000L))));
+                game(Optional.of(CAUTIOUS), 10, Map.of(1, 50L, 3, 80L)),
+                game(Optional.of(AGGRESSIVE), 20, Map.of(1, 30L, 6, 90L)),
+                game(Optional.of(AGGRESSIVE), 30, Map.of(6, 10L)),
+                game(Optional.empty(), 1000, Map.of(39, 1000L))));
 
         assertEquals(4, report.games());
         assertEquals(3, report.completedGames());
@@ -42,7 +44,7 @@ class TournamentReportTest {
 
     @Test
     void shouldUseLongForAccumulatedRent() {
-        TournamentReport.GameSummary game = new TournamentReport.GameSummary(
+        GameResult game = game(
                 Optional.of(CAUTIOUS), 1, Map.of(39, (long) Integer.MAX_VALUE));
         TournamentReport report = TournamentReport.aggregate(List.of(game, game));
         assertEquals(List.of(new TournamentReport.CellIncome(39, 2L * Integer.MAX_VALUE)), report.rentRanking());
@@ -58,5 +60,8 @@ class TournamentReportTest {
         assertEquals(125.0, report.averageTurns().orElseThrow(), 0.0001);
         assertFalse(report.rentRanking().isEmpty());
         assertEquals(report, runner.run(1, 7026L, 5000));
+    }
+    private GameResult game(Optional<PurchaseStrategy> winner, long turns, Map<Integer, Long> rentByCell) {
+        return new GameResult(1, 7026L, CAUTIOUS, winner, 0, turns, rentByCell);
     }
 }

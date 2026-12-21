@@ -4,10 +4,10 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.stream.Collectors;
 import monopoly.bot.PurchaseStrategy;
+import monopoly.simulation.TournamentRun.GameResult;
 
 /**
  * Статистика серии партий. Метрики рассчитываются по завершённым партиям.
@@ -40,9 +40,9 @@ public record TournamentReport(int games, int completedGames, OptionalDouble ave
                 : OptionalDouble.of(winsByStrategy.get(strategy) / (double) completedGames);
     }
 
-    static TournamentReport aggregate(List<GameSummary> games) {
-        List<GameSummary> completed = games.stream().filter(game -> game.winner().isPresent()).toList();
-        OptionalDouble average = completed.stream().mapToLong(GameSummary::turns).average();
+    static TournamentReport aggregate(List<GameResult> games) {
+        List<GameResult> completed = games.stream().filter(game -> game.winner().isPresent()).toList();
+        OptionalDouble average = completed.stream().mapToLong(GameResult::turns).average();
         Map<PurchaseStrategy, Long> wins = completed.stream()
                 .map(game -> game.winner().orElseThrow())
                 .collect(Collectors.groupingBy(strategy -> strategy, Collectors.counting()));
@@ -60,8 +60,5 @@ public record TournamentReport(int games, int completedGames, OptionalDouble ave
 
     /** Суммарная арендная выручка клетки в целых денежных единицах. */
     public record CellIncome(int cellIndex, long rent) {
-    }
-
-    record GameSummary(Optional<PurchaseStrategy> winner, long turns, Map<Integer, Long> rentByCell) {
     }
 }

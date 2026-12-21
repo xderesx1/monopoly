@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.OptionalDouble;
 import monopoly.simulation.TournamentConfig;
 import monopoly.simulation.TournamentReport;
+import monopoly.simulation.TournamentRun;
 import monopoly.simulation.TournamentRunner;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -69,9 +70,11 @@ class TournamentJsonTest {
     @Test
     void shouldWriteUndefinedMetricsAsNullWhenNoPartyCompletes() {
         TournamentConfig config = new TournamentConfig(2, 7026, List.of(CAUTIOUS, AGGRESSIVE), 1, 4);
-        String json = TournamentReportJson.format(config, new TournamentRunner().run(config));
+        String json = TournamentReportJson.format(config, new TournamentRunner().runDetailed(config));
         assertTrue(json.contains("\"workers\": 4"));
-        assertTrue(json.contains("\"workersUsed\": 1"));
+        assertTrue(json.contains("\"workersUsed\": 2"));
+        assertTrue(json.contains("\"mode\": \"parallel\""));
+        assertTrue(json.contains("\"winner\": null"));
         assertTrue(json.contains("\"completedGames\": 0"));
         assertTrue(json.contains("\"incompleteGames\": 2"));
         assertTrue(json.contains("\"averageTurns\": null"));
@@ -84,7 +87,7 @@ class TournamentJsonTest {
         TournamentReport report = new TournamentReport(2, 2, OptionalDouble.of(12.5),
                 Map.of(AGGRESSIVE, 1L, CAUTIOUS, 1L),
                 List.of(new TournamentReport.CellIncome(39, 3_000_000_000L)));
-        String json = TournamentReportJson.format(config, report);
+        String json = TournamentReportJson.format(config, new TournamentRun(1, List.of(), report));
         assertTrue(json.contains("\"strategies\": [\"AGGRESSIVE\", \"CAUTIOUS\"]"));
         assertTrue(json.contains("\"averageTurns\": 12.5"));
         assertTrue(json.contains("\"strategy\": \"AGGRESSIVE\", \"wins\": 1, \"winShare\": 0.5"));

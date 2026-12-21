@@ -4,12 +4,12 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import monopoly.simulation.TournamentConfig;
-import monopoly.simulation.TournamentReport;
+import monopoly.simulation.TournamentRun;
 import monopoly.simulation.TournamentRunner;
 import monopoly.simulation.json.TournamentConfigJson;
 import monopoly.simulation.json.TournamentReportJson;
 
-/** Запускает последовательный турнир с настройками и отчётом в файлах JSON. */
+/** Запускает турнир с настройками и отчётом в файлах JSON. */
 public final class ConsoleTournamentJson {
     /**
      * Читает настройки, проводит турнир и записывает отчёт в UTF-8.
@@ -25,11 +25,11 @@ public final class ConsoleTournamentJson {
             }
 
             TournamentConfig config = TournamentConfigJson.parse(Files.readString(input));
-            TournamentReport report = new TournamentRunner().run(config);
-            Files.writeString(output, TournamentReportJson.format(config, report));
-            System.out.printf("Отчёт записан в %s. Завершено партий: %d из %d.%n", output,
-                    report.completedGames(), report.games());
-        } catch (IOException | IllegalArgumentException exception) {
+            TournamentRun run = new TournamentRunner().runDetailed(config);
+            Files.writeString(output, TournamentReportJson.format(config, run));
+            System.out.printf("Отчёт записан в %s. Завершено партий: %d из %d. Потоков: %d.%n", output,
+                    run.report().completedGames(), run.report().games(), run.workersUsed());
+        } catch (IOException | IllegalArgumentException | IllegalStateException exception) {
             System.out.println("Ошибка JSON-турнира: " + exception.getMessage());
         }
     }

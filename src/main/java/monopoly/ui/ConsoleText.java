@@ -20,7 +20,11 @@ final class ConsoleText {
     }
 
     static String cell(Cell cell) {
-        return "[" + cell.getIndex() + "] " + switch (cell.getType()) {
+        return "[" + cell.getIndex() + "] " + cellName(cell);
+    }
+
+    static String cellName(Cell cell) {
+        return switch (cell.getType()) {
             case STREET, RAILROAD, UTILITY -> cell.getName();
             case GO -> "Старт";
             case TAX -> "Налог " + ((TaxCell) cell).getAmount();

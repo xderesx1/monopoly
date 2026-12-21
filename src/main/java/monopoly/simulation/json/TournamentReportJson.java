@@ -1,13 +1,15 @@
 package monopoly.simulation.json;
 
 import java.util.Locale;
+import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.stream.Collectors;
 import monopoly.model.board.Board;
 import monopoly.simulation.TournamentConfig;
 import monopoly.simulation.TournamentReport;
+import monopoly.simulation.TournamentRun;
 
-/** Форматирует статистику последовательного турнира в JSON. */
+/** Форматирует статистику турнира и сводки отдельных партий в JSON. */
 public final class TournamentReportJson {
     private TournamentReportJson() {
     }
@@ -15,10 +17,12 @@ public final class TournamentReportJson {
     /**
      * Форматирует параметры, счётчики партий и статистику.
      * @param config настройки проведённого турнира
-     * @param report итоговый результат турнира
+     * @param run итоговый результат турнира с порядком партий
      * @return текст JSON с полным рейтингом клеток
      */
-    public static String format(TournamentConfig config, TournamentReport report) {
+    public static String format(TournamentConfig config, TournamentRun run) {
+        TournamentReport report = run.report();
+        String mode = run.workersUsed() == 1 ? "sequential" : "parallel";
         Board board = Board.createClassic();
         String strategies = config.strategies().stream()
                 .map(strategy -> quote(strategy.name()))
@@ -33,6 +37,7 @@ public final class TournamentReportJson {
                         + ", \"name\": " + quote(board.getCell(cell.cellIndex()).getName())
                         + ", \"rent\": " + cell.rent() + " }")
                 .collect(Collectors.joining(",\n"));
+        String games = run.games().stream().map(TournamentReportJson::formatGame).collect(Collectors.joining(",\n"));
         return String.format(Locale.ROOT, """
                 {
                   "config": {
@@ -42,8 +47,8 @@ public final class TournamentReportJson {
                     "commandLimit": %d,
                     "workers": %d
                   },
-                  "mode": "sequential",
-                  "workersUsed": 1,
+                  "mode": "%s",
+                  "workersUsed": %d,
                   "completedGames": %d,
                   "incompleteGames": %d,
                   "averageTurns": %s,
@@ -52,10 +57,26 @@ public final class TournamentReportJson {
                   ],
                   "rentRanking": [
                 %s
+                  ],
+                  "gameResults": [
+                %s
                   ]
                 }
                 """, config.games(), config.seed(), strategies, config.commandLimit(), config.workers(),
-                report.completedGames(), report.incompleteGames(), numberOrNull(report.averageTurns()), results, rent);
+                mode, run.workersUsed(), report.completedGames(), report.incompleteGames(),
+                numberOrNull(report.averageTurns()), results, rent, games);
+    }
+
+    private static String formatGame(TournamentRun.GameResult game) {
+        String winner = game.winner().map(strategy -> quote(strategy.name())).orElse("null");
+        String rentByCell = game.rentByCell().entrySet().stream()
+                .sorted(Map.Entry.comparingByKey())
+                .map(entry -> quote(entry.getKey().toString()) + ": " + entry.getValue())
+                .collect(Collectors.joining(", "));
+        return "    { \"number\": " + game.number() + ", \"seed\": " + game.seed()
+                + ", \"firstStrategy\": " + quote(game.firstStrategy().name()) + ", \"winner\": " + winner
+                + ", \"commands\": " + game.commands() + ", \"turns\": " + game.turns()
+                + ", \"rentByCell\": {" + rentByCell + "} }";
     }
 
     private static String numberOrNull(OptionalDouble value) {

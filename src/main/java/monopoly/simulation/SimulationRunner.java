@@ -11,8 +11,6 @@ import monopoly.engine.GameEngine;
 import monopoly.engine.GameSnapshot;
 import monopoly.event.GameEvent;
 import monopoly.model.Player;
-import monopoly.model.auction.Auction;
-import monopoly.model.auction.AuctionBid;
 import monopoly.state.TurnPhase;
 
 /** Проводит одну партию по решениям ботов через обычный игровой движок. */
@@ -42,7 +40,10 @@ public final class SimulationRunner {
         List<SimulationResult.Decision> decisions = new ArrayList<>();
         List<GameEvent> events = new ArrayList<>();
         while (snapshot.phase() != TurnPhase.GAME_OVER && decisions.size() < commandLimit) {
-            String actorId = decisionMaker(snapshot);
+            if (Thread.currentThread().isInterrupted()) {
+                throw new IllegalStateException("Партия прервана");
+            }
+            String actorId = DecisionOrder.actor(snapshot);
             GameCommand command = Objects.requireNonNull(bots.get(actorId).chooseCommand(snapshot, actorId),
                     "Стратегия должна вернуть команду");
             ActionResult result = engine.execute(command);
@@ -51,22 +52,5 @@ public final class SimulationRunner {
             snapshot = result.snapshot();
         }
         return new SimulationResult(seed, snapshot, decisions, events);
-    }
-
-    private String decisionMaker(GameSnapshot snapshot) {
-        return switch (snapshot.phase()) {
-            case AWAITING_AUCTION -> nextBidder(snapshot.auction().orElseThrow());
-            case DEBT -> snapshot.debt().orElseThrow().debtorId();
-            case MORTGAGE_INHERITANCE -> snapshot.mortgageInheritance().orElseThrow().ownerId();
-            case AWAITING_ROLL, AWAITING_PURCHASE, TURN_END -> snapshot.game().getCurrentPlayer().getId();
-            case RESOLVING_CELL, GAME_OVER -> throw new IllegalStateException("Нет решения бота в фазе " + snapshot.phase());
-        };
-    }
-
-    private String nextBidder(Auction auction) {
-        String leader = auction.getHighestBid().map(AuctionBid::playerId).orElse(null);
-        return auction.getActiveParticipants().stream()
-                .filter(id -> !id.equals(leader))
-                .findFirst().orElseThrow(() -> new IllegalStateException("Нет участника для решения на аукционе"));
     }
 }
